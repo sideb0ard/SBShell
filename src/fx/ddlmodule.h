@@ -34,5 +34,7 @@ class DDLModule {
   void SetDelayMs(double delay_time_ms);
   double ReadDelay();
   double ReadDelayAt(double time_in_ms);
+  // Interpolated read, delay_samples behind the write head (min 1 sample).
+  double ReadDelaySamples(double delay_samples) const;
   void WriteDelayAndInc(double val);
 };

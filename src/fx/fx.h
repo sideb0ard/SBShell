@@ -35,6 +35,7 @@ enum class fx_type {
   MODFILTER,
   RESONANTLPF,
   DJEQ,
+  RESONATOR,  // Comb filter tuned to a MIDI note
 
   // === OTHER ===
   ENVELOPE,

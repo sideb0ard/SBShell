@@ -10,11 +10,15 @@
 #include <variant>
 #include <vector>
 
+#include "audio_action_queue.h"
 #include "gtest/gtest.h"
 #include "interpreter/lexer.hpp"
 #include "interpreter/object.hpp"
 #include "interpreter/parser.hpp"
 #include "interpreter/token.hpp"
+#include "tsqueue.hpp"
+
+extern Tsqueue<std::unique_ptr<AudioActionItem>> audio_queue;
 
 namespace {
 
@@ -606,6 +610,94 @@ TEST_F(EvaluatorTest, TestParseFuncArgs) {
     std::shared_ptr<object::Object> evaluated = TestEval(tt.input);
     EXPECT_EQ(evaluated->Inspect(), tt.expected);
   }
+}
+
+TEST_F(EvaluatorTest, TestRatiozReturnsRatioTable) {
+  EXPECT_TRUE(TestNumberObject(TestEval("len(ratioz());"), 64));
+  auto first =
+      std::dynamic_pointer_cast<object::Number>(TestEval("ratioz()[0];"));
+  ASSERT_TRUE(first);
+  EXPECT_DOUBLE_EQ(first->value_, 0.5);
+  EXPECT_TRUE(TestNumberObject(TestEval("ratioz()[8];"), 2));
+}
+
+// Stand-in sound generator so `set` statements can be evaluated without a
+// running mixer.
+class FakeSoundGen : public object::SoundGenerator {
+ public:
+  explicit FakeSoundGen(int id) {
+    soundgen_id_ = id;
+  }
+  object::ObjectType Type() override {
+    return "FAKE_SOUNDGEN";
+  }
+  std::string Inspect() override {
+    return "fake";
+  }
+};
+
+// Evaluates `input` with `dx` bound to a fake sound generator and returns
+// the param values that `set` queued for the audio thread.
+std::vector<std::string> QueuedSetValues(const std::string &input) {
+  while (audio_queue.try_pop()) {
+  }
+  auto lex = std::make_unique<lexer::Lexer>(input);
+  auto parsley = std::make_unique<parser::Parser>(std::move(lex));
+  auto program = parsley->ParseProgram();
+  auto env = std::make_shared<object::Environment>();
+  env->Set("dx", std::make_shared<FakeSoundGen>(0));
+  evaluator::Eval(program, env);
+
+  std::vector<std::string> vals;
+  while (auto action = audio_queue.try_pop()) {
+    vals.push_back(action.value()->param_val);
+  }
+  return vals;
+}
+
+TEST_F(EvaluatorTest, SetWithNumberQueuesUpdate) {
+  auto vals = QueuedSetValues("set dx:o2rat 2.5;");
+  ASSERT_EQ(vals.size(), 1u);
+  EXPECT_EQ(std::stod(vals[0]), 2.5);
+}
+
+// Regression: an out-of-range index gives null, which used to be sent to
+// the audio thread as "null" and crash it (std::stod threw mid-queue).
+TEST_F(EvaluatorTest, SetWithNullValueIsSkipped) {
+  EXPECT_TRUE(QueuedSetValues("let r = [1, 2]; set dx:o2rat r[2];").empty());
+  EXPECT_TRUE(
+      QueuedSetValues("let r = [1, 2]; set dx:o2rat r[5] at = 240;").empty());
+}
+
+// rand_steps(length, hits): exactly `hits` ones, any step can be picked
+// (step 0 used to be impossible), and asking for every step - or more
+// steps than exist - must not hang.
+TEST_F(EvaluatorTest, RandStepsPlacesExactHits) {
+  auto count_ones = [](std::shared_ptr<object::Object> obj, size_t len) {
+    auto arr = std::dynamic_pointer_cast<object::Array>(obj);
+    EXPECT_TRUE(arr);
+    if (!arr) return -1;
+    EXPECT_EQ(arr->elements_.size(), len);
+    int ones = 0;
+    for (auto &e : arr->elements_) {
+      ones += std::dynamic_pointer_cast<object::Number>(e)->value_ == 1;
+    }
+    return ones;
+  };
+  EXPECT_EQ(count_ones(TestEval("rand_steps(16, 5);"), 16), 5);
+  EXPECT_EQ(count_ones(TestEval("rand_steps(8, 8);"), 8), 8);
+  EXPECT_EQ(count_ones(TestEval("rand_steps(8, 20);"), 8), 8);
+  EXPECT_EQ(count_ones(TestEval("rand_steps(8, 0);"), 8), 0);
+
+  bool step0_hit = false;
+  for (int i = 0; i < 200 && !step0_hit; i++) {
+    auto arr =
+        std::dynamic_pointer_cast<object::Array>(TestEval("rand_steps(8, 1);"));
+    step0_hit =
+        std::dynamic_pointer_cast<object::Number>(arr->elements_[0])->value_ ==
+        1;
+  }
+  EXPECT_TRUE(step0_hit);
 }
 
 }  // namespace

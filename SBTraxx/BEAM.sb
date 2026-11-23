@@ -141,7 +141,7 @@ let kikblah_comp = comp()
   }
 }
 
-let mixerblah_comp = comp()
+let FXFXblah_comp = comp()
 {
   setup()
   {

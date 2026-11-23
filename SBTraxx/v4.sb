@@ -14,11 +14,9 @@ let swww = NULL;
 let init = fn()
 {
   clear_fx();
-#   load_preset(sbdrum, "V4");
   key = 52;
 
   bpm 130;
-  clear_fx();
 
   pesh = loop(dloops/peshayBrwak.aiff);
   add_fx(pesh, "distort");
@@ -176,10 +174,10 @@ let PLAY2blah_comp = comp()
       p4 # "";
     }
     if (countrr == 96) {
+      p8 # "";
       p9 # "";
     }
     if (countrr == 100) {
-      p8 # "";
     }
     if (countrr == 108) {
       p1 # dx1blah_comp;
@@ -214,7 +212,7 @@ let PLAY2blah_comp = comp()
       p7 # "";
       p15 # "";
     }
-    print("COUNTR:", countrr);
+    log("COUNTR:", countrr);
     countrr++;
   }
 }

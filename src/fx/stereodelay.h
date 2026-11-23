@@ -6,6 +6,8 @@
 #include <lfo.h>
 #include <stdbool.h>
 
+#include <cmath>
+
 enum DelayMode {
 
   norm,
@@ -45,6 +47,38 @@ class StereoDelay : public Fx {
                     double *output_left, double *output_right);
 
  private:
+  // Read positions (in ms) for the main and tap2 heads, per channel.
+  struct Heads {
+    double left{0};
+    double right{0};
+    double tap_left{0};
+    double tap_right{0};
+    bool operator!=(const Heads &o) const {
+      return left != o.left || right != o.right || tap_left != o.tap_left ||
+             tap_right != o.tap_right;
+    }
+  };
+  void SetHeads(const Heads &target);
+  double ReadHead(DDLModule &ddl, double ms_prev, double ms_cur,
+                  double zero_val);
+
+  // Delay time changes crossfade from the old heads to the new ones instead
+  // of jumping the read position, which clicks. A change that arrives
+  // mid-fade waits in pending_heads_ until the current fade finishes.
+  Heads prev_heads_{};
+  Heads cur_heads_{};
+  Heads pending_heads_{};
+  bool has_pending_{false};
+  bool fading_{false};
+  int xfade_pos_{0};
+  static constexpr int kXfadeLen = SAMPLE_RATE / 50;  // 20ms
+
+  // Feedback and wet mix glide to their targets.
+  double fb_smoothed_{0};
+  double wet_smoothed_{0.5};
+  static constexpr double kSmoothTimeSecs = 0.01;
+  const double smooth_coef_{1.0 - exp(-1.0 / (kSmoothTimeSecs * SAMPLE_RATE))};
+
   DDLModule m_left_delay_;
   DDLModule m_right_delay_;
   double m_delay_time_ms_{23};    // 0 - 2000

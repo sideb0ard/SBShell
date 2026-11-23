@@ -653,24 +653,6 @@ void Mixer::PrintDxAlgos() {
   ss << ANSI_COLOR_RESET;
   repl_queue.push(ss.str());
 }
-void Mixer::PrintDxRatioz() {
-  std::stringstream ss;
-  ss << ANSI_COLOR_WHITE "DX Ratioz:\n";
-  ss << "0.5,   0.71,  0.78,  0.87,  1.0,   1.41,  1.57,  1.73,  2.,    2.82,  "
-        "3.,\n";
-  ss << "3.14,  3.46,  4.,    4.24,  4.71,  5.,    5.19,  5.65,  6.0,   6.28,  "
-        "6.92,\n";
-  ss << "7.,    7.07,  7.85,  8.0,   8.48,  8.65,  9.0,   9.42,  9.89,  10.,   "
-        "10.38,\n";
-  ss << "10.99, 11.0,  11.30, 12.0,  12.11, 12.56, 12.72, 13.0,  13.84, 14.0,  "
-        "14.1,\n";
-  ss << "14.13, 15.,   15.55, 15.37, 15.70, 16.96, 17.27, 17.30, 18.37, 18.84, "
-        "19.03,\n";
-  ss << "19.78, 20.41, 20.76, 21.20, 21.98, 22.49, 23.53, 24.22, 25.95\n";
-  ss << ANSI_COLOR_RESET;
-  repl_queue.push(ss.str());
-}
-
 void Mixer::PrintTimingInfo() {
   const mixer_timing_info *info = &timing_info;
   printf("TIMING INFO!\n");
@@ -793,6 +775,17 @@ StereoVal PreviewBuffer::Generate() {
   return ret;
 }
 
+namespace {
+// Parses a param value without throwing - this runs on the audio thread,
+// where an exception would leave the mixer in a broken state.
+bool ParseParamVal(const std::string &str, double &out) {
+  const char *begin = str.c_str();
+  char *end = nullptr;
+  out = strtod(begin, &end);
+  return end != begin;
+}
+}  // namespace
+
 void Mixer::ProcessActionMessage(std::unique_ptr<AudioActionItem> action) {
   if (action->type == AudioAction::STATUS) {
     Ps(action->status_all);
@@ -800,8 +793,6 @@ void Mixer::ProcessActionMessage(std::unique_ptr<AudioActionItem> action) {
   if (action->type == AudioAction::MIDI_MAP)
     AddMidiMapping(action->mapped_id, action->mapped_param);
   else if (action->type == AudioAction::ENABLE_WEBSOCKET) {
-    std::cout << "GENERAL VAL:" << action->general_val << " is trei>?"
-              << std::endl;
     EnableWebSocket(action->general_val);
   } else if (action->type == AudioAction::MIDI_MAP_SHOW)
     PrintMidiMappings();
@@ -928,7 +919,12 @@ void Mixer::ProcessActionMessage(std::unique_ptr<AudioActionItem> action) {
       sg->Stop();
     }
   } else if (action->type == AudioAction::MIXER_UPDATE) {
-    double param_val = std::stod(action->param_val);
+    double param_val = 0;
+    if (!ParseParamVal(action->param_val, param_val)) {
+      repl_queue.push("set mixer:" + action->param_name +
+                      " - not a number: " + action->param_val);
+      return;
+    }
     if (action->mixer_fx_id != -1) {
       fx_[action->mixer_fx_id]->SetParam(action->param_name, param_val);
     } else if (action->is_xfader) {
@@ -983,7 +979,12 @@ void Mixer::ProcessActionMessage(std::unique_ptr<AudioActionItem> action) {
     xfader_.Clear();
   } else if (action->type == AudioAction::UPDATE) {
     if (IsValidSoundgenNum(action->mixer_soundgen_idx)) {
-      double param_val = std::stod(action->param_val);
+      double param_val = 0;
+      if (!ParseParamVal(action->param_val, param_val)) {
+        repl_queue.push("set " + action->param_name +
+                        " - not a number: " + action->param_val);
+        return;
+      }
 
       auto &sg = sound_generators_[action->mixer_soundgen_idx];
       if (!sg) {
@@ -1193,6 +1194,34 @@ void Mixer::PlaybackMidiLoopTick() {
   }
 }
 
+void Mixer::SetStatusLog(const std::string &text) {
+  // Keep it to one line: newlines/tabs/control chars would break the bar.
+  std::string clean;
+  clean.reserve(text.size());
+  for (unsigned char c : text) clean += (c < 0x20 || c == 0x7f) ? ' ' : c;
+  std::lock_guard<std::mutex> lock(status_log_mutex_);
+  status_log_ = std::move(clean);
+}
+
+namespace {
+// Terminal columns of a UTF-8 string (counts code points, not bytes).
+int Utf8Cols(const std::string &s) {
+  int cols = 0;
+  for (unsigned char c : s)
+    if ((c & 0xC0) != 0x80) cols++;
+  return cols;
+}
+
+// First `cols` code points of a UTF-8 string.
+std::string Utf8Prefix(const std::string &s, int cols) {
+  size_t i = 0;
+  for (; i < s.size(); i++) {
+    if (((unsigned char)s[i] & 0xC0) != 0x80 && cols-- == 0) break;
+  }
+  return s.substr(0, i);
+}
+}  // namespace
+
 void Mixer::EmitTimingDisplay() {
   int step = timing_info.sixteenth_note_tick % 16;        // 0..15 within bar
   int beat = (timing_info.midi_tick % PPBAR) / PPQN + 1;  // 1..4
@@ -1206,6 +1235,7 @@ void Mixer::EmitTimingDisplay() {
   constexpr int kLineWidth = 80;
   constexpr int kBracketWidth = 4;  // "[ " left + " ]" right
   constexpr int kRightWidth = 2;    // " ]"
+  constexpr int kInfoVis = 34;      // "vol:X.XX midi:off ws:off cpu:XX%  "
 
   char bpm_buf[16];
   snprintf(bpm_buf, sizeof(bpm_buf), "%.1f",
@@ -1230,7 +1260,29 @@ void Mixer::EmitTimingDisplay() {
     timing_vis += 5;  // " ⏺REC"  → 1+1+3 = 5 cols (always reserve)
   if (midi_loop_) timing_vis += 6;  // " ▶LOOP" → 1+1+4 = 6 cols
 
-  int left_fill = kLineWidth - kBracketWidth - kRightWidth - timing_vis;
+  // log() text goes after the step bar. It uses up the ':' fill first,
+  // then grows the line up to the terminal width, then gets cut with '…'.
+  if (status_log_mutex_.try_lock()) {
+    status_log_cache_ = status_log_;
+    status_log_mutex_.unlock();
+  }
+  std::string log_text = status_log_cache_;
+  int log_vis = 0;
+  if (!log_text.empty()) {
+    int cols = term_cols_.load(std::memory_order_relaxed);
+    int max_line = cols > kLineWidth ? cols - 1 : kLineWidth - 1;
+    int room = max_line - (kBracketWidth + kRightWidth + kInfoVis + timing_vis +
+                           2);  // 2 = "  " before the log
+    if (room < 1) {
+      log_text.clear();
+    } else if (Utf8Cols(log_text) > room) {
+      log_text = Utf8Prefix(log_text, room - 1) + "…";
+    }
+    if (!log_text.empty()) log_vis = 2 + Utf8Cols(log_text);
+  }
+
+  int left_fill =
+      kLineWidth - kBracketWidth - kRightWidth - timing_vis - log_vis;
   if (left_fill < 1) left_fill = 1;
 
   // term_rows_ is set once at startup by cmdloop; we just read it here.
@@ -1250,7 +1302,6 @@ void Mixer::EmitTimingDisplay() {
   float cpu = dsp_load_.load(std::memory_order_relaxed);
   char cpu_buf[8];
   snprintf(cpu_buf, sizeof(cpu_buf), "%2.0f%%", static_cast<double>(cpu));
-  constexpr int kInfoVis = 34;
   int colon_fill = left_fill - kInfoVis;
   if (colon_fill < 0) colon_fill = 0;
 
@@ -1293,6 +1344,9 @@ void Mixer::EmitTimingDisplay() {
       ss << "     ";  // 5 spaces — holds layout width when dot is off
   }
   if (midi_loop_) ss << COOL_COLOR_GREEN << " ▶LOOP" << ANSI_COLOR_RESET;
+
+  if (!log_text.empty())
+    ss << "  " << COOL_COLOR_PINK2 << log_text << ANSI_COLOR_RESET;
 
   // Right: " ]" then clear to EOL and restore cursor (position only)
   ss << " " << COOL_COLOR_GREEN << "]" << ANSI_COLOR_RESET << "\033[K\033[u";
@@ -1343,6 +1397,10 @@ void Mixer::AddFileToMonitor(std::string filepath) {
 
 void Mixer::CheckForDelayedEvents() {
   std::vector<std::unique_ptr<AudioActionItem>> delayed_buffer;
+  // Due actions are taken out of the queue first and run after the loop:
+  // ProcessActionMessage can add to delayed_action_items_ (which would
+  // invalidate `dit`), and nothing must be left behind as a null entry.
+  std::vector<std::unique_ptr<AudioActionItem>> due;
   auto dit = delayed_action_items_.begin();
   while (dit != delayed_action_items_.end()) {
     if ((*dit)->start_at == (timing_info.midi_tick % PPBAR)) {
@@ -1369,7 +1427,7 @@ void Mixer::CheckForDelayedEvents() {
           sg->ParseMidiEvent((*dit)->event, timing_info);
         }
       } else {
-        ProcessActionMessage(std::move(*dit));
+        due.push_back(std::move(*dit));
       }
       // `erase()` invalidates the iterator, use returned iterator
       dit = delayed_action_items_.erase(dit);
@@ -1379,6 +1437,9 @@ void Mixer::CheckForDelayedEvents() {
   }
   for (auto &d : delayed_buffer) {
     delayed_action_items_.push_back(std::move(d));
+  }
+  for (auto &action : due) {
+    ProcessActionMessage(std::move(action));
   }
 }
 
@@ -1445,6 +1506,45 @@ std::vector<double> Mixer::Spectrum(int sg_num) {
     mags[k] = 20.0 * std::log10(std::abs(frame[k]) / full_scale + 1e-9);
   }
   return mags;
+}
+
+std::string Mixer::WebsocketStatus() {
+  size_t clients = websocket_server_ ? websocket_server_->numConnections() : 0;
+  std::ostringstream ss;
+  ss << "websocket port 8080: audio stream "
+     << (websocket_enabled_ ? "on" : "off") << ", " << clients << " client"
+     << (clients == 1 ? "" : "s") << " connected";
+  return ss.str();
+}
+
+void Mixer::BroadcastSpectrum(int sg_num, const std::vector<double> &bands) {
+  if (!websocket_server_ || websocket_server_->numConnections() == 0) return;
+
+  std::string name = "sg" + std::to_string(sg_num);
+  if (global_env) {
+    auto by_id = global_env->GetSoundGeneratorsById();
+    auto it = by_id.find(sg_num);
+    if (it != by_id.end()) name = it->second;
+  }
+
+  // {"type":"spectrum","gen":"dx","id":4,"bands":[...],"band_hz":[[lo,hi],...]}
+  // band_hz is each band's frequency range, matching how the bands were built.
+  const int last_bin = static_cast<int>(kFftSize / 2);
+  const double hz_per_bin = static_cast<double>(SAMPLE_RATE) / kFftSize;
+  auto ranges = BandBinRanges(last_bin, static_cast<int>(bands.size()));
+
+  std::ostringstream js;
+  js << std::fixed << std::setprecision(3);
+  js << "{\"type\":\"spectrum\",\"gen\":\"" << name << "\",\"id\":" << sg_num
+     << ",\"bands\":[";
+  for (size_t i = 0; i < bands.size(); i++) js << (i ? "," : "") << bands[i];
+  js << std::setprecision(0) << "],\"band_hz\":[";
+  for (size_t i = 0; i < ranges.size(); i++) {
+    js << (i ? "," : "") << "[" << ranges[i].first * hz_per_bin << ","
+       << ranges[i].second * hz_per_bin << "]";
+  }
+  js << "]}";
+  websocket_server_->sendText(js.str());
 }
 
 std::vector<double> Mixer::SpectrumBands(int sg_num, int num_bands) {

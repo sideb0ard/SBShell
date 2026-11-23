@@ -11,11 +11,16 @@ extern std::unique_ptr<Mixer> global_mixr;
 
 StereoDelay::StereoDelay() {
   enabled_ = true;
+  fb_smoothed_ = m_feedback_percent_;
+  wet_smoothed_ = m_wet_mix_;
 }
 
 void StereoDelay::Reset() {
   m_left_delay_.ResetDelay();
   m_right_delay_.ResetDelay();
+  fading_ = false;
+  has_pending_ = false;
+  prev_heads_ = cur_heads_;
 }
 
 void StereoDelay::SetDelayTimeMs(double delay_ms) {
@@ -47,90 +52,130 @@ void StereoDelay::SetWetMix(double wet_mix) {
 }
 
 void StereoDelay::Update() {
+  Heads target{};
+
   if (m_mode_ == DelayMode::tap1 || m_mode_ == DelayMode::tap2) {
     if (m_delay_ratio_ < 0) {
-      m_tap2_left_delay_time_ms_ = -m_delay_ratio_ * m_delay_time_ms_;
-      m_tap2_right_delay_time_ms_ = (1.0 + m_delay_ratio_) * m_delay_time_ms_;
+      target.tap_left = -m_delay_ratio_ * m_delay_time_ms_;
+      target.tap_right = (1.0 + m_delay_ratio_) * m_delay_time_ms_;
     } else if (m_delay_ratio_ > 0) {
-      m_tap2_left_delay_time_ms_ = (1.0 - m_delay_ratio_) * m_delay_time_ms_;
-      m_tap2_right_delay_time_ms_ = m_delay_ratio_ * m_delay_time_ms_;
-    } else {
-      m_tap2_left_delay_time_ms_ = 0.0;
-      m_tap2_right_delay_time_ms_ = 0.0;
+      target.tap_left = (1.0 - m_delay_ratio_) * m_delay_time_ms_;
+      target.tap_right = m_delay_ratio_ * m_delay_time_ms_;
     }
-    m_left_delay_.SetDelayMs(m_delay_time_ms_);
-    m_right_delay_.SetDelayMs(m_delay_time_ms_);
+    target.left = m_delay_time_ms_;
+    target.right = m_delay_time_ms_;
+  } else if (m_delay_ratio_ < 0) {
+    target.left = -m_delay_ratio_ * m_delay_time_ms_;
+    target.right = m_delay_time_ms_;
+  } else if (m_delay_ratio_ > 0) {
+    target.left = m_delay_time_ms_;
+    target.right = m_delay_ratio_ * m_delay_time_ms_;
+  } else {
+    target.left = m_delay_time_ms_;
+    target.right = m_delay_time_ms_;
+  }
 
+  m_tap2_left_delay_time_ms_ = target.tap_left;
+  m_tap2_right_delay_time_ms_ = target.tap_right;
+  SetHeads(target);
+}
+
+void StereoDelay::SetHeads(const Heads &target) {
+  if (fading_) {
+    // finish the current fade first, then fade to the latest target
+    pending_heads_ = target;
+    has_pending_ = true;
     return;
   }
-
-  // else
-  m_tap2_left_delay_time_ms_ = 0.0;
-  m_tap2_right_delay_time_ms_ = 0.0;
-
-  if (m_delay_ratio_ < 0) {
-    m_left_delay_.SetDelayMs(-m_delay_ratio_ * m_delay_time_ms_);
-    m_right_delay_.SetDelayMs(m_delay_time_ms_);
-  } else if (m_delay_ratio_ > 0) {
-    m_left_delay_.SetDelayMs(m_delay_time_ms_);
-    m_right_delay_.SetDelayMs(m_delay_ratio_ * m_delay_time_ms_);
-  } else {
-    m_left_delay_.SetDelayMs(m_delay_time_ms_);
-    m_right_delay_.SetDelayMs(m_delay_time_ms_);
+  if (target != cur_heads_) {
+    prev_heads_ = cur_heads_;
+    cur_heads_ = target;
+    xfade_pos_ = 0;
+    fading_ = true;
   }
+}
+
+// Read one head, crossfading between its old and new position while a fade
+// is running. A head at 0ms means "no delay" and yields zero_val.
+double StereoDelay::ReadHead(DDLModule &ddl, double ms_prev, double ms_cur,
+                             double zero_val) {
+  auto read = [&](double ms) {
+    if (ms <= 0) return zero_val;
+    return ddl.ReadDelaySamples(ms * (SAMPLE_RATE / 1000.0));
+  };
+  if (!fading_) return read(ms_cur);
+  double x = (double)xfade_pos_ / kXfadeLen;
+  return read(ms_prev) * (1.0 - x) + read(ms_cur) * x;
 }
 
 bool StereoDelay::ProcessAudio(double *input_left, double *input_right,
                                double *output_left, double *output_right) {
-  double left_delay_out = m_left_delay_.ReadDelay();
-  double right_delay_out = m_right_delay_.ReadDelay();
+  fb_smoothed_ += smooth_coef_ * (m_feedback_percent_ - fb_smoothed_);
+  wet_smoothed_ += smooth_coef_ * (m_wet_mix_ - wet_smoothed_);
+  const double fb = fb_smoothed_ / 100.0;
+  const double wet = wet_smoothed_;
 
-  double left_delay_in =
-      *input_left + left_delay_out * (m_feedback_percent_ / 100.0);
-  double right_delay_in =
-      *input_right + right_delay_out * (m_feedback_percent_ / 100.0);
+  double left_delay_out =
+      ReadHead(m_left_delay_, prev_heads_.left, cur_heads_.left, 0.0);
+  double right_delay_out =
+      ReadHead(m_right_delay_, prev_heads_.right, cur_heads_.right, 0.0);
+
+  double left_delay_in = *input_left + left_delay_out * fb;
+  double right_delay_in = *input_right + right_delay_out * fb;
 
   double left_tap2_out = 0.0;
   double right_tap2_out = 0.0;
 
   switch (m_mode_) {
     case DelayMode::tap1: {
-      left_tap2_out = m_left_delay_.ReadDelayAt(m_tap2_left_delay_time_ms_);
-      right_tap2_out = m_right_delay_.ReadDelayAt(m_tap2_right_delay_time_ms_);
+      left_tap2_out = ReadHead(m_left_delay_, prev_heads_.tap_left,
+                               cur_heads_.tap_left, 0.0);
+      right_tap2_out = ReadHead(m_right_delay_, prev_heads_.tap_right,
+                                cur_heads_.tap_right, 0.0);
       break;
     }
     case DelayMode::tap2: {
-      left_tap2_out = m_left_delay_.ReadDelayAt(m_tap2_left_delay_time_ms_);
-      right_tap2_out = m_right_delay_.ReadDelayAt(m_tap2_right_delay_time_ms_);
+      left_tap2_out = ReadHead(m_left_delay_, prev_heads_.tap_left,
+                               cur_heads_.tap_left, 0.0);
+      right_tap2_out = ReadHead(m_right_delay_, prev_heads_.tap_right,
+                                cur_heads_.tap_right, 0.0);
       left_delay_in =
-          *input_left + (0.5 * left_delay_out + 0.5 * left_tap2_out) *
-                            (m_feedback_percent_ / 100.0);
+          *input_left + (0.5 * left_delay_out + 0.5 * left_tap2_out) * fb;
       right_delay_in =
-          *input_right + (0.5 * right_delay_out + 0.5 * right_tap2_out) *
-                             (m_feedback_percent_ / 100.0);
+          *input_right + (0.5 * right_delay_out + 0.5 * right_tap2_out) * fb;
       break;
     }
     case DelayMode::pingpong: {
-      left_delay_in =
-          *input_right + right_delay_out * (m_feedback_percent_ / 100.0);
-      right_delay_in =
-          *input_left + left_delay_out * (m_feedback_percent_ / 100.0);
+      left_delay_in = *input_right + right_delay_out * fb;
+      right_delay_in = *input_left + left_delay_out * fb;
       break;
     }
     default: {
     }
   }
 
-  double left_out = 0.0;
-  double right_out = 0.0;
+  // Same as left_delay_out, except a 0ms head passes its input straight
+  // through (matching DDLModule::ProcessAudio).
+  double left_out =
+      ReadHead(m_left_delay_, prev_heads_.left, cur_heads_.left, left_delay_in);
+  double right_out = ReadHead(m_right_delay_, prev_heads_.right,
+                              cur_heads_.right, right_delay_in);
 
-  m_left_delay_.ProcessAudio(&left_delay_in, &left_out);
-  m_right_delay_.ProcessAudio(&right_delay_in, &right_out);
+  m_left_delay_.WriteDelayAndInc(left_delay_in);
+  m_right_delay_.WriteDelayAndInc(right_delay_in);
 
-  *output_left = *input_left * (1.0 - m_wet_mix_) +
-                 m_wet_mix_ * (left_out + left_tap2_out);
-  *output_right = *input_right * (1.0 - m_wet_mix_) +
-                  m_wet_mix_ * (right_out + right_tap2_out);
+  if (fading_ && ++xfade_pos_ >= kXfadeLen) {
+    fading_ = false;
+    prev_heads_ = cur_heads_;
+    if (has_pending_) {
+      has_pending_ = false;
+      SetHeads(pending_heads_);
+    }
+  }
+
+  *output_left = *input_left * (1.0 - wet) + wet * (left_out + left_tap2_out);
+  *output_right =
+      *input_right * (1.0 - wet) + wet * (right_out + right_tap2_out);
 
   return true;
 }
@@ -216,6 +261,7 @@ void StereoDelay::SetMode(unsigned mode) {
       m_mode_ = DelayMode::pingpong;
       break;
   }
+  Update();
 }
 
 void StereoDelay::SyncTempo() {

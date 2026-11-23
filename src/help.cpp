@@ -4,6 +4,7 @@
 
 #include "defjams.h"
 #include "help_commands.h"
+#include "interpreter/sound_cmds.hpp"
 
 // clang-format off
 
@@ -37,7 +38,7 @@ static std::string help_functions() {
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
   ss << ANSI_COLOR_WHITE << "  floor(num)                           " << COOL_COLOR_ORANGE << "- Largest integer <= num\n";
   ss << ANSI_COLOR_WHITE << "  abs(num)                             " << COOL_COLOR_ORANGE << "- Absolute value\n";
-  ss << ANSI_COLOR_WHITE << "  log(num)                             " << COOL_COLOR_ORANGE << "- log2\n";
+  ss << ANSI_COLOR_WHITE << "  log2(num)                            " << COOL_COLOR_ORANGE << "- log2\n";
   ss << ANSI_COLOR_WHITE << "  pow(base, exp)                       " << COOL_COLOR_ORANGE << "- base raised to exp\n";
   ss << ANSI_COLOR_WHITE << "  sin(num), cos(num)                   " << COOL_COLOR_ORANGE << "- Trig (radians)\n";
   ss << ANSI_COLOR_WHITE << "  max(a, b), min(a, b)                 " << COOL_COLOR_ORANGE << "- Larger/smaller value\n";
@@ -51,6 +52,7 @@ static std::string help_functions() {
   ss << ANSI_COLOR_WHITE << "  rand(n)                        " << COOL_COLOR_ORANGE << "- Random 0..n-1 (rand() / rand(1): float 0-1); rand(arr) picks element\n";
   ss << ANSI_COLOR_WHITE << "  rand_array(size, min, max)     " << COOL_COLOR_ORANGE << "- Array of random numbers\n";
   ss << ANSI_COLOR_WHITE << "  rand_sixteenthz(n)             " << COOL_COLOR_ORANGE << "- n random unique 16th-note positions\n";
+  ss << ANSI_COLOR_WHITE << "  rand_steps(len, hits)          " << COOL_COLOR_ORANGE << "- len-step 0/1 array with hits random 1s\n";
   ss << ANSI_COLOR_WHITE << "  perlin(x)                      " << COOL_COLOR_ORANGE << "- Perlin noise (smooth random)\n";
   ss << ANSI_COLOR_WHITE << "  bjork(pulses, steps)           " << COOL_COLOR_ORANGE << "- Euclidean rhythm pattern\n";
   ss << ANSI_COLOR_WHITE << "  gen_perc()                     " << COOL_COLOR_ORANGE << "- Load 8 random perc samples as prc0..prc7 + array percz\n";
@@ -63,6 +65,7 @@ static std::string help_functions() {
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
   ss << ANSI_COLOR_WHITE << "  midi_ref()                            " << COOL_COLOR_ORANGE << "- Note names to MIDI numbers\n";
   ss << ANSI_COLOR_WHITE << "  notes_in_key(root, scale)             " << COOL_COLOR_ORANGE << "- MIDI notes in key/scale\n";
+  ss << ANSI_COLOR_WHITE << "  print_keys(scale=0)                   " << COOL_COLOR_ORANGE << "- Notes of all 12 keys; scale 0=maj 1=nat min 2=harm min 3=mel min 4=phryg\n";
   ss << ANSI_COLOR_WHITE << "  notes_in_chord(root, key, mod, scale) " << COOL_COLOR_ORANGE << "- Key-aware chord (quality from scale)\n";
   ss << ANSI_COLOR_WHITE << "    mod:   0=triad 1=seventh 2=seventh_inv 3=root_inv 4=power 5=ninth\n";
   ss << ANSI_COLOR_WHITE << "    scale: 0=major 1=nat_minor 2=harm_minor 3=mel_minor 4=phrygian\n";
@@ -71,7 +74,8 @@ static std::string help_functions() {
   ss << ANSI_COLOR_WHITE << "    mod:  0=triad 1=min7 2=maj7 3=inv_min7 4=inv_maj7\n";
   ss << ANSI_COLOR_WHITE << "  scale_note(note, key, scale)          " << COOL_COLOR_ORANGE << "- Quantize note to scale\n";
   ss << ANSI_COLOR_WHITE << "  scale_melody(notes, root, scale)      " << COOL_COLOR_ORANGE << "- Quantize melody array\n";
-  ss << ANSI_COLOR_WHITE << "  algoz()                               " << COOL_COLOR_ORANGE << "- ASCII diagram of DX algorithms\n\n";
+  ss << ANSI_COLOR_WHITE << "  algoz()                               " << COOL_COLOR_ORANGE << "- ASCII diagram of DX algorithms\n";
+  ss << ANSI_COLOR_WHITE << "  ratioz()                              " << COOL_COLOR_ORANGE << "- Array of the DX operator ratios\n\n";
 
   ss << COOL_COLOR_GREEN << "SOUND GENERATOR CONTROL\n"
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
@@ -89,6 +93,7 @@ static std::string help_functions() {
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
   ss << ANSI_COLOR_WHITE << "  lowercase(str), uppercase(str)  " << COOL_COLOR_ORANGE << "- Case conversion\n";
   ss << ANSI_COLOR_WHITE << "  print(val)                      " << COOL_COLOR_ORANGE << "- Print to console\n";
+  ss << ANSI_COLOR_WHITE << "  log(val, ...)                   " << COOL_COLOR_ORANGE << "- Show on the status bar (no scrolling); log() clears\n";
   ss << ANSI_COLOR_WHITE << "  type(val)                       " << COOL_COLOR_ORANGE << "- Returns type of value\n";
   ss << ANSI_COLOR_WHITE << "  now()                           " << COOL_COLOR_ORANGE << "- Current audio tick\n";
   ss << ANSI_COLOR_WHITE << "  funcz()                         " << COOL_COLOR_ORANGE << "- List environment variables\n\n";
@@ -317,7 +322,8 @@ static std::string help_mixer() {
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
   ss << ANSI_COLOR_WHITE << "  spectrum(gen, bands=16) " << COOL_COLOR_ORANGE << "- Array of 8/16/32 band levels (0-1, low to high)\n";
   ss << ANSI_COLOR_WHITE << "    e.g. set mixer:delay:fb spectrum(per, 8)[6] * 90 " << COOL_COLOR_ORANGE << "- drive delay from highs\n";
-  ss << ANSI_COLOR_WHITE << "    e.g. draw_array(spectrum(per, 16), 8, \"per\", row=1) " << COOL_COLOR_ORANGE << "- show it\n\n";
+  ss << ANSI_COLOR_WHITE << "    e.g. draw_array(spectrum(per, 16), 8, \"per\", row=1) " << COOL_COLOR_ORANGE << "- show it\n";
+  ss << ANSI_COLOR_WHITE << "    results also go to connected websocket clients " << COOL_COLOR_ORANGE << "- see them in jsEQ\n\n";
 
   ss << COOL_COLOR_GREEN << "MIDI\n"
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
@@ -599,6 +605,14 @@ static std::string help_fx() {
   ss << ANSI_COLOR_WHITE << "  set g:fx0:buffer_size 4096 " << COOL_COLOR_ORANGE << "- Buffer size (samples)\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:freeze 1         " << COOL_COLOR_ORANGE << "- Freeze buffer\n\n";
 
+  ss << COOL_COLOR_GREEN << "  resonator (or comb) — comb filter tuned to a note; input rings at that pitch\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:note 57          " << COOL_COLOR_ORANGE << "- MIDI note to ring at (fractional ok)\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:decay 1.0        " << COOL_COLOR_ORANGE << "- Ring time in seconds (0.01-30)\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:damp 0.2         " << COOL_COLOR_ORANGE << "- 0=bright/metallic 1=dark/muted\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:mx 0.5           " << COOL_COLOR_ORANGE << "- Wet mix (0.0-1.0)\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:glide 5          " << COOL_COLOR_ORANGE << "- ms to slide to a new note\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:spread 0         " << COOL_COLOR_ORANGE << "- Right channel detune in cents (stereo width)\n\n";
+
   ss << COOL_COLOR_GREEN << "  compressor — dynamics processor\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:threshold -12    " << COOL_COLOR_ORANGE << "- Threshold (dB)\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:ratio 4          " << COOL_COLOR_ORANGE << "- Compression ratio (e.g. 4=4:1)\n";
@@ -749,7 +763,7 @@ static std::string help_overview() {
   ss << ANSI_COLOR_WHITE << "  help wavsynth     " << COOL_COLOR_ORANGE << "- wavetable/sample synth params\n";
   ss << ANSI_COLOR_WHITE << "  help looper       " << COOL_COLOR_ORANGE << "- granular looper: grains, FX, multi-buffer, shhh, xfader\n";
   ss << ANSI_COLOR_WHITE << "  help fx           " << COOL_COLOR_ORANGE << "- distort lofi reverb diffuser delay moddelay\n";
-  ss << ANSI_COLOR_WHITE << "                      " << COOL_COLOR_ORANGE << "  transverb compressor sculptor gran djeq\n";
+  ss << ANSI_COLOR_WHITE << "                      " << COOL_COLOR_ORANGE << "  transverb compressor sculptor gran djeq resonator\n";
   ss << ANSI_COLOR_WHITE << "  help midi         " << COOL_COLOR_ORANGE << "- MIDI: init, assign, record, quantize, CC map, conversion\n";
   ss << ANSI_COLOR_WHITE << "  help mixer        " << COOL_COLOR_ORANGE << "- routing, xfader, scheduling, global sends\n";
   ss << ANSI_COLOR_WHITE << "  help phasor       " << COOL_COLOR_ORANGE << "- phasor signals, factory functions, visualization\n\n";
@@ -765,7 +779,7 @@ static std::string help_overview() {
   ss << ANSI_COLOR_WHITE << "  info dx;                      " << COOL_COLOR_ORANGE << "// show all params\n\n";
 
   ss << COOL_COLOR_GREEN << "Effects (add_fx):\n";
-  ss << ANSI_COLOR_WHITE << "  distort  lofi  sculptor  diffuser  reverb  delay  moddelay  compressor  djeq\n\n";
+  ss << ANSI_COLOR_WHITE << "  distort  lofi  sculptor  diffuser  reverb  delay  moddelay  compressor  djeq  resonator\n\n";
 
   ss << COOL_COLOR_GREEN << "Commands:\n";
   ss << ANSI_COLOR_WHITE << "  bpm <tempo>    ps    ls    funcz()\n";
@@ -935,7 +949,8 @@ std::string build_help(const std::string& topic) {
    || topic == "effects"
    || topic == "distort"
    || topic == "reverb"
-   || topic == "delay")           return help_fx();
+   || topic == "delay"
+   || topic == "resonator")       return help_fx();
   if (topic == "midi")             return help_midi();
   if (topic == "swing"
    || topic == "groove"
@@ -963,6 +978,44 @@ std::string build_help(const std::string& topic) {
   }
   ss << ANSI_COLOR_RESET;
   return ss.str() + help_overview();
+}
+
+// Notes of all 12 keys for one scale type - handy for working out which
+// key a song's chords belong to.
+std::string build_keys_ref(int scale_type) {
+  static const char* kNames[] = {"C", "C#", "D", "D#", "E", "F",
+                                 "F#", "G", "G#", "A", "A#", "B"};
+  static const char* kScales[] = {"Major", "Natural Minor", "Harmonic Minor",
+                                  "Melodic Minor", "Phrygian"};
+  if (scale_type < 0 || scale_type > 4) scale_type = 0;
+
+  auto pad = [](const char* name) {
+    std::string s = name;
+    return s + std::string(3 - s.size(), ' ');
+  };
+
+  std::stringstream ss;
+  ss << COOL_COLOR_BLUE << kScales[scale_type] << " Keys\n"
+     << COOL_COLOR_MAUVE << "------------------------------------------------------------------------\n";
+  for (int root = 0; root < 12; root++) {
+    ss << ANSI_COLOR_WHITE << pad(kNames[root]) << COOL_COLOR_MAUVE << "| ";
+    auto notes = interpreter_sound_cmds::GetNotesInKey(root, scale_type);
+    // last entry is the octave - skip it
+    for (size_t i = 0; i + 1 < notes.size(); i++) {
+      ss << COOL_COLOR_PINK2 << pad(kNames[notes[i] % 12]);
+    }
+    ss << "\n";
+  }
+  if (scale_type == 0) {
+    ss << COOL_COLOR_MAUVE << "Relative minor = 6th note of the major key (C major = A minor)\n";
+  }
+  ss << COOL_COLOR_MAUVE << "print_keys(scale): ";
+  for (int i = 0; i < 5; i++) {
+    ss << (i == scale_type ? ANSI_COLOR_WHITE : COOL_COLOR_MAUVE) << kScales[i]
+       << "(" << i << ")  ";
+  }
+  ss << "\n" << ANSI_COLOR_RESET;
+  return ss.str();
 }
 
 std::string build_midi_ref() {

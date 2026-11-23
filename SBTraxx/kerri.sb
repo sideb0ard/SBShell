@@ -78,7 +78,7 @@ let RUNblah_comp = comp()
       p4 # kerriMOOblah_comp;
       bpm 1;
     }
-    print(stepc);
+    log(stepc);
     stepc++;
   }
 }

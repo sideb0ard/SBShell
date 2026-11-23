@@ -77,7 +77,7 @@ class HashKey {
 
  private:
   ObjectType type_;
-  uint64_t value_;
+  uint64_t value_{0};
 };
 
 bool operator<(HashKey const &lhs, HashKey const &rhs);

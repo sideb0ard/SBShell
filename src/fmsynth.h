@@ -12,10 +12,14 @@
 #include <voice.h>
 
 #include <string>
+#include <vector>
 
 static const char FM_PRESET_FILENAME_JSON[] = "settings/fm_presets.json";
 
 namespace SBAudio {
+
+// The operator ratio table (what ratioz() returns).
+std::vector<double> GetDxRatios();
 
 enum { DX1, DX2, DX3, DX4, DX5, DX6, DX7, DX8, MAXDX };
 

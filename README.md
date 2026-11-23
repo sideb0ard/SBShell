@@ -25,7 +25,7 @@ SoundB0ard is a text based interactive music-making environment. It is a program
 - Granular synthesis
 - FX processing
 - MIDI support
-- WebSocket integration for remote control
+- WebSocket server for streaming audio and spectrum data to visualizers like [jsEQ](https://github.com/sideb0ard/jsEQ)
 
 ## Technology Stack
 
@@ -38,7 +38,7 @@ SoundB0ard is a text based interactive music-making environment. It is a program
 - **CLI**: readline
 - **Sync**: Ableton Link
 - **JSON**: JsonCpp
-- **WebSockets**: websocketpp
+- **WebSockets**: built-in POSIX socket server (src/websocket)
 
 ## Architecture
 

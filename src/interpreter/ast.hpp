@@ -67,7 +67,7 @@ class NumberLiteral : public Expression {
   std::string String() const override;
 
  public:
-  double value_;
+  double value_{0};
 };
 
 class StringLiteral : public Expression {
@@ -90,7 +90,7 @@ class BooleanExpression : public Expression {
   std::string String() const override;
 
  public:
-  bool value_;
+  bool value_{false};
 };
 
 class NullLiteral : public Expression {
@@ -157,8 +157,8 @@ class EveryExpression : public Expression {
   std::string String() const override;
 
  public:
-  ast::TimingEventType event_type_;
-  int64_t frequency_;
+  ast::TimingEventType event_type_{ast::TimingEventType::MIDI_TICK};
+  int64_t frequency_{0};
   std::shared_ptr<BlockStatement> body_;
 };
 

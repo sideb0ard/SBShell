@@ -217,11 +217,12 @@ bool WebsocketServer::doHandshake(int fd) {
          static_cast<ssize_t>(response.size());
 }
 
-bool WebsocketServer::sendFrame(int fd, const void* data, size_t len) {
+bool WebsocketServer::sendFrame(int fd, uint8_t opcode, const void* data,
+                                size_t len) {
   uint8_t header[10];
   int header_len;
 
-  header[0] = 0x82;  // FIN=1, opcode=2 (binary)
+  header[0] = 0x80 | opcode;  // FIN=1
   if (len <= 125) {
     header[1] = static_cast<uint8_t>(len);
     header_len = 2;
@@ -249,12 +250,22 @@ bool WebsocketServer::sendFrame(int fd, const void* data, size_t len) {
 }
 
 void WebsocketServer::sendData(const float* data, size_t byte_len) {
+  broadcast(0x2, data, byte_len);  // binary
+}
+
+void WebsocketServer::sendText(const std::string& text) {
+  broadcast(0x1, text.data(), text.size());  // text
+}
+
+// The lock is held for the whole frame, so frames sent from different threads
+// (audio stream vs. text messages) never interleave on a socket.
+void WebsocketServer::broadcast(uint8_t opcode, const void* data, size_t len) {
   std::lock_guard<std::mutex> lock(clients_mutex_);
   if (clients_.empty()) return;
 
   auto it = clients_.begin();
   while (it != clients_.end()) {
-    if (sendFrame(*it, data, byte_len)) {
+    if (sendFrame(*it, opcode, data, len)) {
       ++it;
     } else {
       std::cout << "WebSocket: client disconnected\n";

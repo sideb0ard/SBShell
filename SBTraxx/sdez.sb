@@ -81,7 +81,7 @@ let PLAYblah_comp = comp()
     }
     if (cntr == 44) {
     }
-    print("CNTR:", cntr);
+    log("CNTR:", cntr);
     cntr++;
   }
 }

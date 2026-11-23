@@ -2,10 +2,11 @@
 
 let fmp = NULL;
 let disc = NULL;
-bpm 110;
 
 let init = fn()
 {
+  bpm 110;
+  clear_fx();
   fmp =  sample(qebo/QEBO-LOCKDOWNFM-28FMPERCUSSION5.wav);
   disc = loop(dloops2/dicsoc.wav); set disc:len 2;
   add_buf(disc, "dloops2/hatbeatz.wav");
@@ -87,7 +88,7 @@ let PLAYSblah_comp = comp()
     if (cntr == 38) {
       p9 # "";
     }
-    print("CNTR:", cntr);
+    log("CNTR:", cntr);
     cntr++;
   }
 }

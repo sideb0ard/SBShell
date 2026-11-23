@@ -390,6 +390,8 @@ if(BUILD_TESTS)
   add_sbsh_test(euclidean_test tests/euclidean.cpp)
   add_sbsh_test(audioutils_test tests/audioutils.cpp)
   add_sbsh_test(ramp_test tests/ramp_test.cpp)
+  add_sbsh_test(stereodelay_test tests/stereodelay_test.cpp)
+  add_sbsh_test(resonator_test tests/resonator_test.cpp)
   add_sbsh_test(sbfft_test tests/sbfft_test.cpp)
 
   # Interpreter tests

@@ -133,7 +133,7 @@ let PLAYblah_comp = comp()
     if (countr == 56) {
       #p18 # phblah_comp;
     }
-    print("COUNTr:", countr);
+    log("COUNTr:", countr);
     countr++;
   }
 }

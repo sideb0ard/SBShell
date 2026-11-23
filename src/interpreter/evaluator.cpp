@@ -313,6 +313,13 @@ std::shared_ptr<object::Object> Eval(std::shared_ptr<ast::Node> node,
       std::cerr << "COuldn't EVAL your SET statement value!!\n";
       return NULLL;
     }
+    if (eval_val->Type() == object::NULL_OBJ) {
+      // e.g. an array index past the end - don't send "null" to the mixer
+      std::cerr << "set " << set_stmt->target_->String() << ":"
+                << set_stmt->param_
+                << " - value is null (array index out of range?), skipping\n";
+      return NULLL;
+    }
     auto val = eval_val->Inspect();
 
     int delayed_by = 0;

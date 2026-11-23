@@ -77,6 +77,22 @@ double DDLModule::ReadDelayAt(double time_in_ms) {
   return utils::LinTerp(0, 1, yn, yn_1, frac_delay);
 }
 
+double DDLModule::ReadDelaySamples(double delay_samples) const {
+  const int size = (int)m_buffer.size();
+  if (delay_samples < 1.0) delay_samples = 1.0;
+  if (delay_samples > size - 2) delay_samples = size - 2;
+
+  int whole = (int)delay_samples;
+  double frac = delay_samples - whole;
+
+  int idx_a = m_write_index - whole;
+  if (idx_a < 0) idx_a += size;
+  int idx_b = idx_a - 1;
+  if (idx_b < 0) idx_b += size;
+
+  return m_buffer[idx_a] + frac * (m_buffer[idx_b] - m_buffer[idx_a]);
+}
+
 void DDLModule::WriteDelayAndInc(double delay_input) {
   m_buffer[m_write_index] = delay_input;
 

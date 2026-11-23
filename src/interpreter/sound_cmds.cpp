@@ -11,6 +11,7 @@
 #include <fx/lofi_crusher.h>
 #include <fx/modfilter.h>
 #include <fx/modular_delay.h>
+#include <fx/resonator.h>
 #include <fx/reverb.h>
 #include <fx/stereodelay.h>
 #include <fx/transverb.h>
@@ -55,6 +56,9 @@ std::vector<std::shared_ptr<Fx>> ParseFXCmd(
           fx.push_back(std::make_shared<FilterPass>());
         } else if (str_obj->value_ == "genz") {
           fx.push_back(std::make_shared<GenZ>());
+        } else if (str_obj->value_ == "resonator" ||
+                   str_obj->value_ == "comb") {
+          fx.push_back(std::make_shared<Resonator>());
         } else if (str_obj->value_ == "reverb") {
           fx.push_back(std::make_shared<Reverb>());
         } else if (str_obj->value_ == "transverb") {

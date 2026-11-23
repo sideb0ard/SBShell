@@ -59,7 +59,7 @@ static const std::vector<CommandHelp> kCommands = {
     // ─── Math ────────────────────────────────────────────────────────────
     {"floor", "Math", "floor(num)", "Largest whole number <= num.", "", "floor(3.7)  // 3"},
     {"abs", "Math", "abs(num)", "Absolute value.", "", "abs(-4)  // 4"},
-    {"log", "Math", "log(num)", "Base-2 logarithm, rounded down to a whole number.", "", "log(16)  // 4"},
+    {"log2", "Math", "log2(num)", "Base-2 logarithm, rounded down to a whole number.", "", "log2(16)  // 4"},
     {"pow", "Math", "pow(base, exp)", "base to the power exp.", "", "pow(2, 3)  // 8"},
     {"sin", "Math", "sin(radians)", "Sine.", "", "sin(count * 0.1)"},
     {"cos", "Math", "cos(radians)", "Cosine.", "", "cos(count * 0.1)"},
@@ -88,6 +88,10 @@ static const std::vector<CommandHelp> kCommands = {
      "note_on(dx, rand(notes));"},
     {"rand_array", "Random", "rand_array(length, low, high)",
      "Array of random whole numbers from low to high (inclusive).", "", "rand_array(16, 48, 60)"},
+    {"rand_steps", "Random", "rand_steps(length, hits)",
+     "Array of length steps with hits 1s at random positions, the rest 0.",
+     "hits is capped at length.",
+     "let pat = rand_steps(16, 5);  // e.g. [0,1,0,0, 1,0,0,1, ...]"},
     {"rand_sixteenthz", "Random", "rand_sixteenthz(n)",
      "n different random 16th positions (0-15). With no argument, returns one.", "",
      "let hits = rand_sixteenthz(5);"},
@@ -113,6 +117,10 @@ static const std::vector<CommandHelp> kCommands = {
      "MIDI notes of a scale, root to octave.",
      "scale: 0=major 1=natural minor 2=harmonic minor 3=melodic minor 4=phrygian",
      "notes_in_key(48, 1)  // C natural minor"},
+    {"print_keys", "Music theory", "print_keys(scale=0)",
+     "Prints the notes of all 12 keys - compare a song's chords against it to find its key.",
+     "scale numbers as in notes_in_key.",
+     "print_keys(1)  // all natural minor keys"},
     {"notes_in_chord", "Music theory", "notes_in_chord(root, key, mod=0, scale=0)",
      "Chord built on root, with its quality taken from the key and scale.",
      "mod:   0=triad 1=seventh 2=seventh inverted 3=root inverted 4=power 5=ninth\n"
@@ -132,7 +140,10 @@ static const std::vector<CommandHelp> kCommands = {
     {"midi2freq", "Music theory", "midi2freq(midi_num)", "Frequency in Hz.", "", "midi2freq(69)  // 440"},
     {"freq2midi", "Music theory", "freq2midi(hz)", "Nearest MIDI note for a frequency.", "", "freq2midi(440)  // 69"},
     {"algoz", "Music theory", "algoz()", "Prints diagrams of the FM synth algorithms.", "", ""},
-    {"ratioz", "Music theory", "ratioz()", "Prints the FM synth's operator ratio table.", "", ""},
+    {"ratioz", "Music theory", "ratioz()",
+     "Returns the FM synth's operator ratio table as an array (64 values, 0.5 - 25.95).",
+     "",
+     "let r = ratioz();\nset dx:o2rat rand(r);"},
 
     // ─── Notes & playback ────────────────────────────────────────────────
     {"note_on", "Notes & playback", "note_on(gen, note | notes, vel=128, dur=240)",
@@ -174,7 +185,7 @@ static const std::vector<CommandHelp> kCommands = {
      "Adds one or more effects to a generator's chain (addressed as gen:fx0, gen:fx1...).",
      "fx: distort lofi (bitcrush/decimate) reverb diffuser delay moddelay transverb\n"
      "    compressor sculptor gran filter modfilter djeq sidechain geometer genz\n"
-     "    nnirror waveshape",
+     "    nnirror waveshape resonator (comb)",
      "add_fx(dx, \"reverb\"); set dx:fx0:wetmx 0.4;"},
     {"clear_fx", "Mixer & effects", "clear_fx(gen, gen2, ...) | clear_fx()",
      "Removes all effects from the given generators (no args: from every generator). "
@@ -274,7 +285,13 @@ static const std::vector<CommandHelp> kCommands = {
      "Converts a midi array to [notes, durations], each an array of 16-step bars.", "", ""},
     {"midi_at", "MIDI", "midi_at(midi_array, step)", "Note at a 16th step (0 if none).", "", ""},
     {"midi_fix", "MIDI", "midi_fix(midi_array)", "Snaps a midi array's events to 32nd notes, in place.", "", ""},
-    {"websock", "MIDI", "websock(true)", "Enables the websocket server.", "", ""},
+    {"websock", "Mixer & effects", "websock(true | false) | websock()",
+     "Turns streaming the master audio to websocket clients (e.g. jsEQ) on or off. "
+     "With no args, shows whether it's on and how many clients are connected.",
+     "The server always runs on port 8080, so clients can connect any time; this only\n"
+     "controls the audio stream. spectrum() results are sent to clients either way.\n"
+     "The status bar shows ws:on / ws:off.",
+     "websock(true);"},
 
     // ─── Phasor ──────────────────────────────────────────────────────────
     {"signal_from", "Phasor", "signal_from(phasor)", "Next value from a phasor.", "", ""},
@@ -286,11 +303,17 @@ static const std::vector<CommandHelp> kCommands = {
      "Frequency spectrum of a sound generator's current output, as an array of 0.0-1.0 levels (low to high).",
      "bands: 8, 16 or 32, log-spaced from ~86 Hz to 22 kHz. Each level is the loudest frequency in "
      "its band: -60 dB or quieter = 0, full scale = 1. Analyses the last 512 samples (~12 ms). "
-     "Returns all zeros if audio isn't running.",
+     "Returns all zeros if audio isn't running. Each result is also sent to any connected\n"
+     "websocket client (e.g. jsEQ) as JSON, so you can watch it there.",
      "let s = spectrum(per, 8);  set mixer:delay:fb s[1] * 90;"},
 
     // ─── Display & utility ───────────────────────────────────────────────
     {"print", "Utility", "print(val, ...)", "Prints its arguments, joined together. Alias: puts.", "", "print(\"step:\", step);"},
+    {"log", "Utility", "log(val, ...) | log()",
+     "Like print, but shows the text at the end of the status bar and keeps it updated in place instead of scrolling.",
+     "log() with no args clears it. Long text is cut to fit the terminal width.\n"
+     "(The old maths log(num) is now log2(num).)",
+     "log(\"COUNTR:\", countrr);"},
     {"puts", "Utility", "puts(val, ...)", "Same as print.", "", ""},
     {"type", "Utility", "type(val)", "Type name of a value.", "", "type([1])  // \"ARRAY\""},
     {"lowercase", "Utility", "lowercase(str)", "Lowercase copy.", "", ""},

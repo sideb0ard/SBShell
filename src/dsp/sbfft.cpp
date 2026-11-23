@@ -38,12 +38,10 @@ void iFFT(std::vector<std::complex<double>>& x) {
   for (auto& v : x) v = std::conj(v) / static_cast<double>(n);
 }
 
-std::vector<double> CondenseToBands(const std::vector<double>& bins_db,
-                                    int num_bands, double floor_db) {
-  const int last_bin = static_cast<int>(bins_db.size()) - 1;  // Nyquist
-  if (num_bands <= 0 || last_bin < 1 || floor_db >= 0) return {};
+std::vector<std::pair<int, int>> BandBinRanges(int last_bin, int num_bands) {
+  std::vector<std::pair<int, int>> ranges;
+  if (num_bands <= 0 || last_bin < 1) return ranges;
 
-  std::vector<double> bands(num_bands, 0.0);
   int lo = 1;  // skip DC
   for (int b = 0; b < num_bands; b++) {
     // Exclusive end of this band, log-spaced between bin 1 and Nyquist
@@ -53,12 +51,26 @@ std::vector<double> CondenseToBands(const std::vector<double>& bins_db,
                        std::pow(static_cast<double>(last_bin),
                                 static_cast<double>(b + 1) / num_bands)));
     hi = std::min(std::max(hi, lo + 1), last_bin + 1);
-    if (lo >= hi) break;  // more bands than bins: the rest stay 0
-
-    double peak_db = floor_db;
-    for (int k = lo; k < hi; k++) peak_db = std::max(peak_db, bins_db[k]);
-    bands[b] = std::clamp((peak_db - floor_db) / -floor_db, 0.0, 1.0);
+    if (lo >= hi) break;  // more bands than bins
+    ranges.emplace_back(lo, hi);
     lo = hi;
+  }
+  return ranges;
+}
+
+std::vector<double> CondenseToBands(const std::vector<double>& bins_db,
+                                    int num_bands, double floor_db) {
+  const int last_bin = static_cast<int>(bins_db.size()) - 1;  // Nyquist
+  if (num_bands <= 0 || last_bin < 1 || floor_db >= 0) return {};
+
+  // Bands past the last range (more bands than bins) stay 0
+  std::vector<double> bands(num_bands, 0.0);
+  auto ranges = BandBinRanges(last_bin, num_bands);
+  for (size_t b = 0; b < ranges.size(); b++) {
+    double peak_db = floor_db;
+    for (int k = ranges[b].first; k < ranges[b].second; k++)
+      peak_db = std::max(peak_db, bins_db[k]);
+    bands[b] = std::clamp((peak_db - floor_db) / -floor_db, 0.0, 1.0);
   }
   return bands;
 }

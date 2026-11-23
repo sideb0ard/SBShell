@@ -5,6 +5,8 @@ let brk = NULL;
 
 let init = fn()
 {
+
+  clear_fx();
   bpm 110;
   simp = loop(dloops/simple_song.aiff);
   set simp:len 2;
@@ -24,7 +26,7 @@ let init = fn()
   load_preset(dx2, "WURBBB");
   brk = loop(hallow/brkLOOP.wav);
   note_off(brk, 0);
-  #p99 # PLAYITblah_comp;
+  p99 # PLAYITblah_comp;
 }
 
 
@@ -184,7 +186,7 @@ let PLAYITblah_comp = comp()
     if (countr == 70) {
       p11 # "";
     }
-    print("countr", countr);
+    log("countr", countr);
     countr++;
   }
 }

@@ -24,6 +24,7 @@ let droop = NULL;
 let band = NULL;
 let init = fn()
 {
+  clear_fx();
   load_preset(dx, "ORGAN");
   #load_preset(dx, "simplePiano");
   # load_drum_part(sbdrum, "TUMPR", "bd");

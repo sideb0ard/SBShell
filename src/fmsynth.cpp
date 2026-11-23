@@ -19,14 +19,19 @@ namespace SBAudio {
 static const char *s_dx_dest_names[] = {"dx_dest_none", "dx_dest_amp_mod",
                                         "dx_dest_vibrato"};
 
-static const float dx_ratios[] = {
+// double (not float) so ratioz() returns clean values like 0.71.
+static const double dx_ratios[] = {
     0.5,   0.71,  0.78,  0.87,  1.0,   1.41,  1.57,  1.73,  2.,    2.82,  3.,
     3.14,  3.46,  4.,    4.24,  4.71,  5.,    5.19,  5.65,  6.0,   6.28,  6.92,
     7.,    7.07,  7.85,  8.0,   8.48,  8.65,  9.0,   9.42,  9.89,  10.,   10.38,
     10.99, 11.0,  11.30, 12.0,  12.11, 12.56, 12.72, 13.0,  13.84, 14.0,  14.1,
     14.13, 15.,   15.55, 15.37, 15.70, 16.96, 17.27, 17.30, 18.37, 18.84, 19.03,
     19.78, 20.41, 20.76, 21.20, 21.98, 22.49, 23.53, 24.22, 25.95};
-static const int NUM_RATIOS = 64;
+static const int NUM_RATIOS = sizeof(dx_ratios) / sizeof(dx_ratios[0]);
+
+std::vector<double> GetDxRatios() {
+  return std::vector<double>(dx_ratios, dx_ratios + NUM_RATIOS);
+}
 
 namespace {
 float GetRandRatio() {

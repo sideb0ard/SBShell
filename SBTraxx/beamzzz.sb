@@ -1,0 +1,73 @@
+
+let key = 57;
+let key_mod = 1; # minor
+let notesz = notes_in_key(key, key_mod);
+
+let FMblah_comp = comp()
+{
+  setup()
+  {
+    let chrdz = [1, 4];
+    let cx = 0;
+    let chrd_mod = 2;
+    let durz = [100, 100, 500, 200, 500, 700, 1100, 5000, 3000];
+    let drx = 0;
+    let lenz = [1000, 500, 700, 100, 50];
+    let lx = 0;
+    let next_on = 0;
+  }
+  run()
+  {
+    let chrd = notes_in_chord(notesz[chrdz[cx]], key, chrd_mod);
+
+    for(;;) {
+      if (next_on > 3840) {
+        let mappr = spectrum(dx);
+        set dx:op2out mappr[0] * 99;
+        set dx:op3out mappr[1] * 99;
+        set dx:op4out mappr[2] * 20;
+        set dx:o2rat mappr[3] * 15;
+        set dx:fx0:ms mappr[4] * 200;
+        set dx:fx0:fb mappr[5] * 90;
+        next_on = next_on % 3840;
+        break;
+      }
+      note_on_at(dx, chrd, next_on, dur = durz[drx]);
+      next_on = next_on + lenz[lx];
+      drx = incr(drx, 0, len(durz));
+      lx = incr(lx, 0, len(lenz));
+    }
+  }
+}
+
+let dxxxblah_comp = comp()
+{
+  setup()
+  {
+    let chrdz = [4];
+    let cx = 0;
+    let chrd_mod = 1;
+    let durz = [100, 1000, 5000, 20, 50, 70, 100];
+    let drx = 0;
+    let next_on = 0;
+  }
+  run()
+  {
+    let chrd = up(notes_in_chord(notesz[chrdz[cx]], key, chrd_mod), 12);
+
+    for(;;) {
+      if (next_on > 3840) {
+        let mappr = spectrum(dx);
+        set dx3:op2out mappr[0] * 99;
+        set dx3:op3out mappr[1] * 99;
+        set dx3:op4out mappr[2] * 20;
+        set dx3:o2rat mappr[3] * 15;
+        next_on = next_on % 3840;
+        break;
+      }
+      note_on_at(dx3, chrd, next_on, dur = durz[drx]);
+      next_on = next_on + durz[drx];
+      drx = incr(drx, 0, len(durz));
+    }
+  }
+}

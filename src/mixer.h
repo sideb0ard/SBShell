@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <mutex>
 #include <shared_mutex>
 #include <unordered_map>
 
@@ -142,7 +143,8 @@ struct Mixer {
 
   bool debug_mode{false};
 
-  bool websocket_enabled_{false};
+  std::atomic<bool> websocket_enabled_{
+      false};  // stream master audio to clients
 
   double bpm{140};
   double bpm_to_be_updated{0};
@@ -164,6 +166,11 @@ struct Mixer {
   bool midi_print = {false};
   int record_bars_{2};
   int term_rows_{0};  // cached terminal height for status bar placement
+  std::atomic<int> term_cols_{0};  // cached terminal width, caps log() text
+
+  // Custom text shown at the end of the status bar, set by log().
+  // Called from the interpreter; empty string clears it.
+  void SetStatusLog(const std::string &text);
   std::atomic<float> dsp_load_{
       0.0f};  // audio callback load 0..100%, EMA smoothed
   double global_reverb_send_{0.0};
@@ -199,6 +206,9 @@ struct Mixer {
   // Spectrum condensed to num_bands log-spaced bands, each 0.0-1.0 (-60 dB
   // and below -> 0, 0 dB -> 1). All zeros if audio isn't running.
   std::vector<double> SpectrumBands(int sg_num, int num_bands);
+  // Sends a spectrum() result to any connected websocket clients (e.g. jsEQ)
+  // as a JSON text frame. No-op when nobody is connected.
+  void BroadcastSpectrum(int sg_num, const std::vector<double> &bands);
 
   void AddMidiMapping(int id, std::string param);
   void ResetMidiMappings();
@@ -215,6 +225,11 @@ struct Mixer {
   void PlaybackMidiLoopTick();
   void QuantizeMidiRecording(int subdivisions = 16);
   void EmitTimingDisplay();
+  // log() text: written under status_log_mutex_ by the interpreter; the
+  // audio thread only try_locks and keeps its own copy, so it never waits.
+  std::mutex status_log_mutex_;
+  std::string status_log_;
+  std::string status_log_cache_;
 
   void CheckForDelayedEvents();
   void CheckForExternalMidiEvents();
@@ -250,7 +265,6 @@ struct Mixer {
 
   void PrintTimingInfo();
   void PrintDxAlgos();
-  void PrintDxRatioz();
   void PrintFuncAndGenInfo();
 
   void AddSoundGenerator(std::unique_ptr<SBAudio::SoundGenerator> sg);
@@ -504,6 +518,8 @@ struct Mixer {
   void EnableWebSocket(bool en) {
     websocket_enabled_ = en;
   }
+  // e.g. "websocket port 8080: audio stream on, 1 client connected"
+  std::string WebsocketStatus();
 };
 
 #endif  // MIXER_H

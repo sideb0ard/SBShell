@@ -107,7 +107,7 @@ let RUNblah_comp = comp()
     if (cntr == 40) {
       p9 # "";
     }
-    print("CNTR:", cntr);
+    log("CNTR:", cntr);
     cntr++;
   }
 }

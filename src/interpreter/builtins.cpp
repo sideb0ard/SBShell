@@ -609,19 +609,19 @@ std::unordered_map<std::string, std::shared_ptr<object::BuiltIn>> built_ins = {
                     }
                     return evaluator::NULLL;
                   })},
-    {"log", std::make_shared<object::BuiltIn>(
-                [](const std::vector<std::shared_ptr<object::Object>>& args)
-                    -> std::shared_ptr<object::Object> {
-                  if (args.size() != 1)
-                    return evaluator::NewError("Need WAN arg for log!");
-                  auto number =
-                      std::dynamic_pointer_cast<object::Number>(args[0]);
-                  if (number) {
-                    int log_2_num = std::log2(number->value_);
-                    return std::make_shared<object::Number>(log_2_num);
-                  }
-                  return evaluator::NULLL;
-                })},
+    {"log2", std::make_shared<object::BuiltIn>(
+                 [](const std::vector<std::shared_ptr<object::Object>>& args)
+                     -> std::shared_ptr<object::Object> {
+                   if (args.size() != 1)
+                     return evaluator::NewError("Need WAN arg for log2!");
+                   auto number =
+                       std::dynamic_pointer_cast<object::Number>(args[0]);
+                   if (number) {
+                     int log_2_num = std::log2(number->value_);
+                     return std::make_shared<object::Number>(log_2_num);
+                   }
+                   return evaluator::NULLL;
+                 })},
     {"pow", std::make_shared<object::BuiltIn>(
                 [](const std::vector<std::shared_ptr<object::Object>>& args)
                     -> std::shared_ptr<object::Object> {
@@ -984,6 +984,18 @@ std::unordered_map<std::string, std::shared_ptr<object::BuiltIn>> built_ins = {
            repl_queue.push(build_midi_ref());
            return evaluator::NULLL;
          })},
+    {"print_keys",
+     std::make_shared<object::BuiltIn>(
+         [](const std::vector<std::shared_ptr<object::Object>>& args)
+             -> std::shared_ptr<object::Object> {
+           int scale_type = 0;
+           if (!args.empty()) {
+             auto num = std::dynamic_pointer_cast<object::Number>(args[0]);
+             if (num) scale_type = num->value_;
+           }
+           repl_queue.push(build_keys_ref(scale_type));
+           return evaluator::NULLL;
+         })},
     {"now", std::make_shared<object::BuiltIn>(
                 [](const std::vector<std::shared_ptr<object::Object>>& args)
                     -> std::shared_ptr<object::Object> {
@@ -1006,8 +1018,13 @@ std::unordered_map<std::string, std::shared_ptr<object::BuiltIn>> built_ins = {
                    [](const std::vector<std::shared_ptr<object::Object>>& args)
                        -> std::shared_ptr<object::Object> {
                      (void)args;
-                     global_mixr->PrintDxRatioz();
-                     return evaluator::NULLL;
+                     auto ratios = std::make_shared<object::Array>(
+                         std::vector<std::shared_ptr<object::Object>>());
+                     for (double r : SBAudio::GetDxRatios()) {
+                       ratios->elements_.push_back(
+                           std::make_shared<object::Number>(r));
+                     }
+                     return ratios;
                    })},
     {"push", std::make_shared<object::BuiltIn>(
                  [](std::vector<std::shared_ptr<object::Object>> input)
@@ -1037,6 +1054,16 @@ std::unordered_map<std::string, std::shared_ptr<object::BuiltIn>> built_ins = {
 
                    return array_obj;
                  })},
+    // log(...) - like print, but shows the text at the end of the status bar
+    // instead of scrolling. log() with no args clears it.
+    {"log", std::make_shared<object::BuiltIn>(
+                [](const std::vector<std::shared_ptr<object::Object>>& args)
+                    -> std::shared_ptr<object::Object> {
+                  std::stringstream out;
+                  for (auto& o : args) out << o->Inspect();
+                  global_mixr->SetStatusLog(out.str());
+                  return evaluator::NULLL;
+                })},
     {"print", std::make_shared<object::BuiltIn>(
                   [](const std::vector<std::shared_ptr<object::Object>>& args)
                       -> std::shared_ptr<object::Object> {
@@ -1829,6 +1856,7 @@ std::unordered_map<std::string, std::shared_ptr<object::BuiltIn>> built_ins = {
            // Waits up to one audio buffer for the audio thread to snapshot
            // the generator's output (fine from the repl or a computation).
            auto bands = global_mixr->SpectrumBands(sg->soundgen_id_, num_bands);
+           global_mixr->BroadcastSpectrum(sg->soundgen_id_, bands);
 
            auto result = std::make_shared<object::Array>(
                std::vector<std::shared_ptr<object::Object>>());
@@ -2783,6 +2811,46 @@ std::unordered_map<std::string, std::shared_ptr<object::BuiltIn>> built_ins = {
            }
            return evaluator::NULLL;
          })},
+    {"rand_steps",
+     std::make_shared<object::BuiltIn>(
+         [](const std::vector<std::shared_ptr<object::Object>>& args)
+             -> std::shared_ptr<object::Object> {
+           int args_size = args.size();
+           if (args_size == 2) {
+             auto length_obj =
+                 std::dynamic_pointer_cast<object::Number>(args[0]);
+             auto num_steps_obj =
+                 std::dynamic_pointer_cast<object::Number>(args[1]);
+
+             if (length_obj && num_steps_obj) {
+               int length = std::max(0, (int)length_obj->value_);
+               int num_steps =
+                   std::clamp((int)num_steps_obj->value_, 0, length);
+
+               // Shuffle the step positions and take the first num_steps,
+               // so every step (including 0) can be picked, with no repeats.
+               std::vector<int> positions(length);
+               for (int i = 0; i < length; i++) positions[i] = i;
+               for (int i = 0; i < num_steps; i++) {
+                 int j = i + rand() % (length - i);
+                 std::swap(positions[i], positions[j]);
+               }
+
+               auto return_array = std::make_shared<object::Array>(
+                   std::vector<std::shared_ptr<object::Object>>());
+               for (int i = 0; i < length; i++) {
+                 auto num_obj = std::make_shared<object::Number>(0);
+                 return_array->elements_.push_back(num_obj);
+               }
+               for (int i = 0; i < num_steps; i++) {
+                 return_array->elements_[positions[i]] =
+                     std::make_shared<object::Number>(1);
+               }
+               return return_array;
+             }
+           }
+           return evaluator::NULLL;
+         })},
     {"bjork", std::make_shared<object::BuiltIn>(
                   [](const std::vector<std::shared_ptr<object::Object>>& args)
                       -> std::shared_ptr<object::Object> {
@@ -3660,16 +3728,16 @@ std::unordered_map<std::string, std::shared_ptr<object::BuiltIn>> built_ins = {
     {"websock", std::make_shared<object::BuiltIn>(
                     [](const std::vector<std::shared_ptr<object::Object>>& args)
                         -> std::shared_ptr<object::Object> {
-                      std::cout << "Websocket enable yo!\n";
-                      int args_size = args.size();
-                      if (args_size == 1) {
-                        auto val = evaluator::ObjectToNativeBool(args[0]);
-                        std::cout << "YO VAL IS:" << val << std::endl;
-                        if (val) {
-                          SendMixerActionGeneral(AudioAction::ENABLE_WEBSOCKET,
-                                                 val);
-                        }
+                      // websock(true/false) turns the audio stream to
+                      // websocket clients (e.g. jsEQ) on/off. The server
+                      // itself always runs. websock() just shows status.
+                      if (args.size() == 1) {
+                        bool on = evaluator::ObjectToNativeBool(args[0]);
+                        // Set directly so the status below is current; the
+                        // flag is atomic and only read by the audio thread.
+                        global_mixr->EnableWebSocket(on);
                       }
+                      std::cout << global_mixr->WebsocketStatus() << "\n";
                       return evaluator::NULLL;
                     })},
     {"midi_at",

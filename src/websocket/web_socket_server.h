@@ -4,7 +4,9 @@
 // Avoids the link_asio_1_30_2 namespace clash with Ableton Link.
 
 #include <atomic>
+#include <cstdint>
 #include <mutex>
+#include <string>
 #include <vector>
 
 class WebsocketServer {
@@ -20,11 +22,16 @@ class WebsocketServer {
   // byte_len is the number of bytes (not floats).
   void sendData(const float* data, size_t byte_len);
 
+  // Send a UTF-8 text WebSocket frame (e.g. a JSON message) to all clients.
+  // Text frames let clients tell these apart from the binary audio stream.
+  void sendText(const std::string& text);
+
   size_t numConnections();
 
  private:
   bool doHandshake(int client_fd);
-  bool sendFrame(int fd, const void* data, size_t len);
+  bool sendFrame(int fd, uint8_t opcode, const void* data, size_t len);
+  void broadcast(uint8_t opcode, const void* data, size_t len);
 
   int server_fd_{-1};
   std::vector<int> clients_;

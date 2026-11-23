@@ -181,7 +181,7 @@ static const char *kCompletionWords[] = {
     "sched(",
     // Pattern / music helpers
     "eval_pattern(", "print_pattern(", "notes_in_chord(", "notes_in_key(",
-    "print_notes(",
+    "print_notes(", "print_keys(", "log(",
     // MIDI
     "midi_rec()", "midi_loop()", "midi_stop()", "midi_reset()", "midi_dump()",
     "midi_quantize(", "midi_bars(", "midi_print()",
@@ -375,6 +375,7 @@ int event_hook() {
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 1) {
       int rows = static_cast<int>(ws.ws_row);
       global_mixr->term_rows_ = rows;
+      global_mixr->term_cols_ = static_cast<int>(ws.ws_col);
       printf("\033[s\033[%d;%dr\033[u", max_plot_row + 1, rows - 1);
       fflush(stdout);
       rl_resize_terminal();
@@ -495,6 +496,7 @@ void *loopy() {
     if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 1) {
       int rows = static_cast<int>(ws.ws_row);
       global_mixr->term_rows_ = rows;
+      global_mixr->term_cols_ = static_cast<int>(ws.ws_col);
       // Set scroll region [1, rows-1] keeping the bottom row for the status
       // bar. After printing the logo the cursor is at row `rows` (logo scrolled
       // the terminal all the way down). Restoring with \033[u would put the

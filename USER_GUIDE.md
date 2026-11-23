@@ -132,6 +132,21 @@ SB#> [44, 48, 51]
 SB#> note_on(dx, notes_in_chord(44, 44))
 ```
 
+To work out which key a song is in, print the notes of all 12 keys and find
+the row that contains every chord's notes. `print_keys(scale=0)` uses the same
+scale numbers as `notes_in_key` (0=major, 1=natural minor, ...):
+```javascript
+SB#> print_keys()
+Major Keys
+------------------------------------------------------------------------
+C  | C  D  E  F  G  A  B
+C# | C# D# F  F# G# A# C
+D  | D  E  F# G  A  B  C#
+...
+Relative minor = 6th note of the major key (C major = A minor)
+SB#> print_keys(1)   // all natural minor keys
+```
+
 `notes_in_chord(root, key, mod, scale)` builds a chord from scale degrees in a key —
 chord quality (major/minor/dim) comes automatically from where the root sits in the scale.
 ```javascript
@@ -218,6 +233,14 @@ SB#>
 All the paramaters can be changed via the following syntax:
 `set <sound_generator_name>:<param_name> val`;
 e.g. `set dx:o2rat 4.7`
+
+`ratioz()` returns the operator ratio table (the same 64 values the synth picks from
+when randomizing) as an array, so you can index into it:
+```javascript
+let r = ratioz();
+set dx:o2rat r[8];               // 2.0
+set dx:o3rat rand(r);           // random ratio from the table
+```
 
 How the operators are connected is controlled via the `algo`. You can view an ASCII diagram of them via the command `algoz()`:
 
@@ -989,6 +1012,10 @@ rand_array(16, 0, 0);
 rand_array(16, 0, 4);
 [0, 4, 3, 2,  0, 4, 1, 4,  0, 4, 0, 3,  0, 1, 3, 0]
 
+// a 16 step pattern with 5 hits at random positions
+rand_steps(16, 5);
+[0, 1, 0, 0,  1, 0, 0, 0,  1, 0, 1, 0,  0, 0, 0, 1]
+
 ### Basic Pattern Arrays
 
 ```javascript
@@ -1194,6 +1221,22 @@ run()
 }
 ```
 
+To keep track of where you are without filling the screen, use `log()` instead of
+`print()`. It takes the same arguments, but shows the text at the end of the status
+bar at the bottom of the terminal, updated in place:
+
+```javascript
+run()
+{
+  log("bar:", count, " of8:", count % 8 + 1);
+}
+
+// status bar:
+// [ vol:1.00 midi:off ws:off cpu:26% ::130.0 BPM  1.4  [███▌░░░░░░░░░░░░]  bar:17 of8:2 ]
+```
+
+`log()` with no arguments clears it. Long text is cut to fit the terminal width.
+
 ### Randomization and Evolution
 
 ```javascript
@@ -1315,6 +1358,22 @@ let analyzer = comp()
 }
 p6 # analyzer;
 ```
+
+#### Watching spectrum() in jsEQ
+
+Every `spectrum()` call also sends its result to any client connected to SoundB0ard's websocket server (port 8080), such as [jsEQ](https://github.com/sideb0ard/jsEQ). jsEQ shows them in its **spectrum() calls** panel under the oscilloscope, with one lane per sound generator. Each lane shows the latest bands with peak-hold markers and the starting frequency of each band, and fades out when no new results have arrived for a few seconds.
+
+This works whether or not `websock(true)` is on: that only controls the audio stream (see [Browser Visualizer — jsEQ over WebSocket](#browser-visualizer--jseq-over-websocket) for setup). Nothing is sent when no client is connected.
+
+Each result is a JSON text frame (the audio stream uses binary frames, so clients can tell them apart):
+
+```json
+{"type":"spectrum","gen":"per","id":3,
+ "bands":[0.412,0.880,...],
+ "band_hz":[[86,172],[172,258],...]}
+```
+
+`gen` is the generator's variable name, `bands` is the same array `spectrum()` returned, and `band_hz` is each band's frequency range (low inclusive, high exclusive).
 
 ### Process IDs and Pattern Assignment
 
@@ -1694,6 +1753,54 @@ set inst:diffuser_diffuse0 0.0-1.0;   // Diffusion stage 1
 set inst:diffuser_diffuse1 0.0-1.0;   // Diffusion stage 2
 set inst:diffuser_diffuse2 0.0-1.0;   // Diffusion stage 3
 set inst:diffuser_diffuse3 0.0-1.0;   // Diffusion stage 4
+```
+
+### resonator - Tuned Comb Resonator
+
+A comb filter tuned to a MIDI note: whatever goes through it rings at that
+pitch and its harmonics. Drums turn tuned and metallic, noise becomes a
+plucked/bowed tone, and pads pick up a drone in key. Also available as `"comb"`.
+
+```javascript
+add_fx(inst, "resonator");
+set inst:fx0:note 57;      // MIDI note to ring at (fractional ok), default 57 (A, 220Hz)
+set inst:fx0:decay 1.0;    // Ring time in seconds, 0.01-30
+set inst:fx0:damp 0.2;     // 0 = bright/metallic, 1 = dark/muted
+set inst:fx0:mx 0.5;       // Wet/dry mix
+set inst:fx0:glide 5;      // ms to slide to a new note (min 1ms, so changes don't click)
+set inst:fx0:spread 0;     // Right channel detune in cents, for stereo width
+```
+
+`damp` is relative to the note, so it sounds the same at any pitch. At high
+`damp` with a long `decay` the ring comes out shorter than `decay` (like a muted
+string). Levels are balanced for drums/noise; a held note that lands right on the
+resonance gets louder, and the wet signal is soft-limited so it can't blow up.
+
+**Examples:**
+
+```javascript
+// Tuned drums: kick and snare ring at the root of the key
+add_fx(sbdrum, "resonator");
+set sbdrum:fx0:note 45;    // A
+set sbdrum:fx0:decay 0.6;
+set sbdrum:fx0:mx 0.4;
+
+// Step a pad's resonance through the key, one note per bar
+let res_notes = notes_in_key(57, 1);   // A natural minor
+add_fx(dx, "resonator");               // dx's fx0
+let res_comp = comp()
+{
+  setup()
+  {
+    let rx = 0;
+  }
+  run()
+  {
+    set dx:fx0:note res_notes[rx];
+    rx = incr(rx, 0, len(res_notes));
+  }
+}
+p1 # res_comp
 ```
 
 ---
@@ -2294,6 +2401,22 @@ Key points:
 - Leave at least `row=` + 1 blank lines at the bottom of your terminal before the prompt so the display doesn't overlap it
 - Labels are included in the sparkline line so keep them the same length (pad with spaces) for alignment
 - `draw_bar` is ideal for slow-changing values (volume, filter cutoff); `draw_plot` is better for signals that evolve over a bar
+
+### Browser Visualizer — jsEQ over WebSocket
+
+[jsEQ](https://github.com/sideb0ard/jsEQ) is a browser spectrum analyzer and oscilloscope for SoundB0ard's output. SoundB0ard's WebSocket server always runs on port 8080 while Sbsh is up; you only need to turn on the audio stream.
+
+1. In Sbsh: `websock(true);` (the status bar changes to `ws:on`)
+2. In the jsEQ directory: `python3 webserv.py` (serves on port 8000 with the headers jsEQ needs)
+3. Open http://localhost:8000 and click **Start**; the dot next to it turns green when connected
+
+| Command | What it does |
+|---|---|
+| `websock(true)` | Start streaming the master audio to connected clients |
+| `websock(false)` | Stop streaming |
+| `websock()` | Show whether streaming is on and how many clients are connected |
+
+`spectrum()` results are sent to connected clients whether or not streaming is on, and show up in jsEQ's **spectrum() calls** panel (see [Watching spectrum() in jsEQ](#watching-spectrum-in-jseq)).
 
 ---
 
