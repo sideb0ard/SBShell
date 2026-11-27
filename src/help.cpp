@@ -364,43 +364,45 @@ static std::string help_phasor() {
   ss << ANSI_COLOR_WHITE << "  reset(p)                 " << COOL_COLOR_ORANGE << "- Snap phase back to 0\n";
   ss << ANSI_COLOR_WHITE << "  steps: 3840=1bar  1920=halfbar  960=beat  7680=2bars\n\n";
 
-  ss << COOL_COLOR_GREEN << "FACTORY FUNCTIONS  (in startup.sb — always available)\n"
-     << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
+  ss << COOL_COLOR_GREEN << "RAMP HELPERS  (in startup.sb — always available)\n"
+     << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n"
+     << "  Call each one in setup() - every call makes an independent helper\n"
+     << "  that keeps its own state between ticks and bars.\n\n";
 
-  ss << COOL_COLOR_GREEN << "  ramp2slope_factory()  — instantaneous slope / derivative\n";
+  ss << COOL_COLOR_GREEN << "  ramp_rate()  — a new ramp at a different speed\n";
   ss << ANSI_COLOR_WHITE
-     << "  Returns fn(sig): per-tick rate-of-change of the ramp.\n"
-     << "  Closure keeps history_val so it can diff consecutive samples.\n"
-     << "  Handles the 1→0 wrap correctly (returns small +ve, not a spike).\n"
-     << "  Mostly ~1/steps per tick; used internally by ramp_div_factory.\n\n";
+     << "  Returns fn(ramp, rate): a 0→1 ramp running `rate` times as fast as\n"
+     << "  the input ramp. The rate can change on every call.\n\n"
+     << "  rate = N    → N cycles per input cycle, triggers evenly spaced\n"
+     << "  rate = Q/P  → Q/P cycles; the phase drifts and the pattern repeats\n"
+     << "                every P input cycles (irrational euclidean feel)\n"
+     << "  rate < 1    → slower, e.g. 0.5 = one cycle every 2 bars\n\n";
   ss << COOL_COLOR_ORANGE
-     << "    let slope = ramp2slope_factory();\n"
-     << "    let ds = slope(sig);   // ~0.00026/tick for steps=3840\n\n";
+     << "    let sub = ramp_rate();\n"
+     << "    let s = sub(ramp, 3);     // 3 even triggers per bar\n"
+     << "    let s = sub(ramp, 8/3);   // ~2.67/bar, repeats every 3 bars\n\n";
 
-  ss << COOL_COLOR_GREEN << "  ramp_div_factory()  — fractional-speed sub-ramp\n";
+  ss << COOL_COLOR_GREEN << "  wrap_trigger()  — fire once per cycle\n";
   ss << ANSI_COLOR_WHITE
-     << "  Returns fn(sig, ratio): runs a new 0→1 ramp at 'ratio' of\n"
-     << "  the master ramp speed. Internally: slope = ramp2slope(sig),\n"
-     << "  accum += slope/ratio, wraps at 1. Each factory() call is\n"
-     << "  independent — closures hold their own accum.\n"
-     << "  Phase carries across bars (accum lives in setup()).\n\n"
-     << "  ratio = 1/N  → N complete cycles per bar, triggers evenly spaced\n"
-     << "  ratio = P/Q  → Q/P cycles/bar; phase drifts, pattern repeats\n"
-     << "                 after lcm(P,Q) bars (irrational euclidean feel)\n\n";
-  ss << COOL_COLOR_ORANGE
-     << "    let div = ramp_div_factory();\n"
-     << "    let s = div(ramp, 1/3);   // 3 even triggers per bar\n"
-     << "    let s = div(ramp, 3/8);   // ~2.67/bar, drifts across 3 bars\n\n";
-
-  ss << COOL_COLOR_GREEN << "  ramp2trigger_factory()  — wrap-around trigger\n";
-  ss << ANSI_COLOR_WHITE
-     << "  Returns fn(sig): true exactly once per cycle, when the ramp\n"
-     << "  wraps 1→0 (detected as abs(delta) > 0.5). Closure holds\n"
-     << "  history_val. Combine with ramp_div to trigger notes at any\n"
+     << "  Returns fn(ramp): true once per cycle, when the ramp wraps from\n"
+     << "  1 back to 0. Combine with ramp_rate to trigger notes at any\n"
      << "  rhythmic subdivision.\n\n";
   ss << COOL_COLOR_ORANGE
-     << "    let trig = ramp2trigger_factory();\n"
-     << "    if (trig(sub)) { note_on_at(sg, 60, i); }\n\n";
+     << "    let hit = wrap_trigger();\n"
+     << "    if (hit(s)) { note_on_at(sg, 60, i); }\n\n";
+
+  ss << COOL_COLOR_GREEN << "  ramp_slope()  — how fast a ramp is moving\n";
+  ss << ANSI_COLOR_WHITE
+     << "  Returns fn(ramp): how much the ramp moved since the last call\n"
+     << "  (~1/steps per tick). Handles the 1→0 wrap, so there's no spike.\n"
+     << "  ramp_rate uses it internally.\n\n";
+  ss << COOL_COLOR_ORANGE
+     << "    let slope = ramp_slope();\n"
+     << "    let ds = slope(sig);   // ~0.00026/tick for steps=3840\n\n";
+
+  ss << ANSI_COLOR_WHITE
+     << "  Old names still work: ramp_div_factory (ratio divides the speed,\n"
+     << "  so 1/3 = 3 per bar), ramp2trigger_factory, ramp2slope_factory.\n\n";
 
   ss << COOL_COLOR_GREEN << "FULL EXAMPLE — phazor_draw\n"
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
@@ -409,58 +411,108 @@ static std::string help_phasor() {
      << "  {\n"
      << "    setup()\n"
      << "    {\n"
-     << "      let fullramp = phasor(3840);        // master 1-bar ramp\n"
-     << "      let ramp_div1 = ramp_div_factory(); // each holds own accum\n"
-     << "      let ramp_div2 = ramp_div_factory();\n"
-     << "      let ramp_div3 = ramp_div_factory();\n"
-     << "      let ramp2tri1 = ramp2trigger_factory();\n"
-     << "      let ramp2tri2 = ramp2trigger_factory();\n"
-     << "      let ramp2tri3 = ramp2trigger_factory();\n"
-     << "      let plot_width = 80;\n"
-     << "      let stride = 3840 / plot_width;     // 48 ticks per column\n"
+     << "      let fullramp = phasor(32);     // master 1-bar ramp, 32 steps\n"
+     << "      let sub1 = ramp_rate();        // each keeps its own state\n"
+     << "      let sub2 = ramp_rate();\n"
+     << "      let sub3 = ramp_rate();\n"
+     << "      let hit1 = wrap_trigger();\n"
+     << "      let hit2 = wrap_trigger();\n"
+     << "      let hit3 = wrap_trigger();\n"
      << "    }\n"
      << "    run()\n"
      << "    {\n"
-     << "      for (let i = 0; i < 3840; i++) {\n"
+     << "      for (let i = 0; i < 32; i++) {   // 120 ticks per step\n"
      << "        let rampval  = signal_from(fullramp);\n"
-     << "        let out_sig1 = ramp_div1(rampval, 3/8);     // ~2.67/bar\n"
-     << "        let out_sig2 = ramp_div2(rampval, 3/15);    // 5/bar\n"
-     << "        let mod_ratio = max(out_sig2, 0.001);        // avoid /0\n"
-     << "        let out_sig3 = ramp_div3(out_sig1, mod_ratio); // FM!\n"
-     << "        if (i % stride == 0) {\n"
-     << "          draw_plot(rampval,  plot_width, \"r  \", at=i, row=1);\n"
-     << "          draw_plot(out_sig1, plot_width, \"s1 \", at=i, row=2);\n"
-     << "          draw_plot(out_sig2, plot_width, \"s2 \", at=i, row=3);\n"
-     << "          draw_plot(out_sig3, plot_width, \"s3 \", at=i, row=4);\n"
-     << "        }\n"
-     << "        if (ramp2tri1(out_sig1)) { print(\"s1 NOTEON:\", i); }\n"
-     << "        if (ramp2tri2(out_sig2)) { print(\"s2 NOTEON:\", i); }\n"
-     << "        if (ramp2tri3(out_sig3)) { print(\"s3 NOTEON:\", i); }\n"
+     << "        let out_sig1 = sub1(rampval, 8/3);                // ~2.67/bar\n"
+     << "        let out_sig2 = sub2(rampval, 5);                  // 5/bar\n"
+     << "        let out_sig3 = sub3(out_sig1, 1 + 4 * out_sig2);  // FM!\n"
+     << "        draw_plot(rampval,  32, \"r  \", at=i*120, row=1);\n"
+     << "        draw_plot(out_sig1, 32, \"s1 \", at=i*120, row=2);\n"
+     << "        draw_plot(out_sig2, 32, \"s2 \", at=i*120, row=3);\n"
+     << "        draw_plot(out_sig3, 32, \"s3 \", at=i*120, row=4);\n"
+     << "        if (hit1(out_sig1)) { print(\"s1 NOTEON:\", i); }\n"
+     << "        if (hit2(out_sig2)) { print(\"s2 NOTEON:\", i); }\n"
+     << "        if (hit3(out_sig3)) { print(\"s3 NOTEON:\", i); }\n"
      << "      }\n"
      << "    }\n"
      << "  }\n\n";
-  ss << COOL_COLOR_GREEN << "  out_sig3 — modulated divisor (FM ramp)\n";
+  ss << COOL_COLOR_GREEN << "  phasor(32) — 32 steps per bar\n";
   ss << ANSI_COLOR_WHITE
-     << "  ramp_div3 takes out_sig1 as its *input* and out_sig2 as its\n"
-     << "  *ratio*. out_sig2 is itself a 0→1 ramp cycling 5x/bar, so the\n"
-     << "  ratio passed to ramp_div3 sweeps from ~0 to ~1 continuously.\n\n"
-     << "  Effect: when out_sig2 is near 0 (ratio tiny), accum advances\n"
-     << "  very fast — out_sig3 races through many cycles. When out_sig2\n"
-     << "  is near 1 (ratio ~1), out_sig3 tracks out_sig1 1:1. The result\n"
-     << "  is a ramp that accelerates and decelerates 5 times per bar,\n"
-     << "  producing a burst of closely-spaced triggers at the start of\n"
-     << "  each out_sig2 cycle that spread out as out_sig2 rises.\n"
-     << "  This is the ramp equivalent of FM synthesis — using one signal\n"
-     << "  to modulate the frequency of another.\n\n";
+     << "  Calculating 32 times a bar instead of every tick (3840) is much\n"
+     << "  lighter on the CPU and sounds the same. Each step is 120 ticks,\n"
+     << "  hence at=i*120. Keep ramps under ~16 cycles/bar (half the steps)\n"
+     << "  or wrap_trigger can miss wraps; use phasor(64) etc. for faster.\n\n";
+  ss << COOL_COLOR_GREEN << "  out_sig3 — modulated rate (FM ramp)\n";
+  ss << ANSI_COLOR_WHITE
+     << "  sub3 takes out_sig1 as its *input* and 1 + 4 * out_sig2 as its\n"
+     << "  *rate*. out_sig2 is itself a 0→1 ramp cycling 5x/bar, so the rate\n"
+     << "  sweeps from 1x up to 5x, five times a bar.\n\n"
+     << "  Effect: at the start of each out_sig2 cycle out_sig3 follows\n"
+     << "  out_sig1 1:1; as out_sig2 rises it speeds up to 5x, so its\n"
+     << "  triggers bunch up towards the end of each out_sig2 cycle, then\n"
+     << "  spread out again. This is the ramp equivalent of FM synthesis —\n"
+     << "  using one signal to modulate the frequency of another.\n\n";
 
   ss << COOL_COLOR_GREEN << "VISUALIZATION\n"
+     << ANSI_COLOR_WHITE << "  To watch these signals, see " << COOL_COLOR_ORANGE << "help viz\n\n";
+
+  ss << ANSI_COLOR_RESET;
+  return ss.str();
+}
+
+static std::string help_viz() {
+  std::stringstream ss;
+  ss << COOL_COLOR_GREEN << "\nVISUALIZATION — live displays in the terminal\n"
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
-  ss << ANSI_COLOR_WHITE << "  draw_bar(val, width, label, at=, row=)  " << COOL_COLOR_ORANGE << "- Bar graph (val: 0.0-1.0)\n";
-  ss << ANSI_COLOR_WHITE << "  draw_plot(val, width, label, at=, row=) " << COOL_COLOR_ORANGE << "- Waveform sparkline (pin with row=)\n";
-  ss << ANSI_COLOR_WHITE << "  draw_array(arr, height, label, at=, row=) " << COOL_COLOR_ORANGE << "- Bar chart of an array, e.g. spectrum()\n";
-  ss << ANSI_COLOR_WHITE << "    at=<ticks>  " << COOL_COLOR_ORANGE << "- Exact tick column — use at=i inside for loop\n";
-  ss << ANSI_COLOR_WHITE << "    row=<n>     " << COOL_COLOR_ORANGE << "- Fixed terminal row; Ctrl-L parks cursor below all rows\n";
-  ss << ANSI_COLOR_WHITE << "    width=80    " << COOL_COLOR_ORANGE << "- Match terminal width (3840/80=48 ticks per column)\n\n";
+  ss << ANSI_COLOR_WHITE
+     << "  Values are 0.0-1.0 (anything outside is clamped). Scale others first,\n"
+     << "  e.g. (sin(x) + 1) / 2  or  scale(v, low, high, 0, 1).\n\n";
+
+  ss << COOL_COLOR_GREEN << "  Functions\n";
+  ss << ANSI_COLOR_WHITE << "  draw_bar(val, width, \"label\", at=, row=)\n"
+     << COOL_COLOR_ORANGE << "      One value as a level meter. Green < 0.5, yellow < 0.8, red above.\n";
+  ss << ANSI_COLOR_WHITE << "  draw_plot(val, width, \"label\", at=, row=)\n"
+     << COOL_COLOR_ORANGE << "      Scrolling sparkline. Each call adds a value; width = how many\n"
+     << "      values stay on screen. One history per label.\n"
+     << "      With at= AND row=: waveform mode - draws one bar across the row\n"
+     << "      (column = position in the bar) and clears at the start of each bar.\n";
+  ss << ANSI_COLOR_WHITE << "  draw_array(arr, height, width, \"label\", at=, row=)\n"
+     << COOL_COLOR_ORANGE << "      A whole array at once as a bar chart, e.g. spectrum().\n"
+     << "      height: rows tall (default 1). width: total columns, shared\n"
+     << "      between the values (default 2 per value).\n";
+  ss << ANSI_COLOR_WHITE << "  draw_graph(arr, height, width, \"label\", at=, row=)\n"
+     << COOL_COLOR_ORANGE << "      Same as draw_array, but a line through the values instead of bars -\n"
+     << "      looks like the waveform. Drawn with braille dots for a finer line.\n";
+  ss << ANSI_COLOR_WHITE << "  log(val, ...)\n"
+     << COOL_COLOR_ORANGE << "      Text at the end of the status bar, updated in place (log() clears).\n\n";
+
+  ss << COOL_COLOR_GREEN << "  Options (all draw_ functions)\n";
+  ss << ANSI_COLOR_WHITE << "  at=<tick>    " << COOL_COLOR_ORANGE << "- Draw at that tick in the bar, e.g. at = i * pp in a 16-step loop\n";
+  ss << ANSI_COLOR_WHITE << "  row=<n>      " << COOL_COLOR_ORANGE << "- Pin to terminal row n (1 = top); output scrolls underneath\n";
+  ss << ANSI_COLOR_WHITE << "               " << COOL_COLOR_ORANGE << "  draw_array uses rows n to n+height-1, so space stacked ones out\n";
+  ss << ANSI_COLOR_WHITE << "  Ctrl-L       " << COOL_COLOR_ORANGE << "- Clear the screen but keep the pinned rows\n\n";
+
+  ss << COOL_COLOR_GREEN << "  Examples\n";
+  ss << ANSI_COLOR_WHITE
+     << "  // live spectrum analyzer pinned at the top, redrawn every bar\n"
+     << "  draw_array(spectrum(dx, 16), 8, 64, \"dx\", row = 1);\n\n"
+     << "  // 16 values of a sine, drawn as one shape\n"
+     << "  let wav = [];\n"
+     << "  for (let i = 0; i < 16; i++) { push(wav, (sin(TWO_PI * i / 16) + 1) / 2); }\n"
+     << "  draw_array(wav, 8, 64, \"sine\");    // as bars\n"
+     << "  draw_graph(wav, 6, 64, \"sine\");    // as a line\n\n"
+     << "  // ...or played out over the bar, one value per 16th\n"
+     << "  for (let i = 0; i < 16; i++) { draw_plot(wav[i], 32, \"sine\", at = i * pp); }\n\n"
+     << "  // a phasor as a waveform across row 2\n"
+     << "  for (let i = 0; i < 3840; i++) {\n"
+     << "    let sig = signal_from(ph);\n"
+     << "    if (i % 48 == 0) { draw_plot(sig, 80, \"ph\", at = i, row = 2); }\n"
+     << "  }\n\n";
+
+  ss << COOL_COLOR_GREEN << "  See also\n";
+  ss << ANSI_COLOR_WHITE << "  help spectrum   " << COOL_COLOR_ORANGE << "- frequency levels of a sound generator, as an array\n";
+  ss << ANSI_COLOR_WHITE << "  help phasor     " << COOL_COLOR_ORANGE << "- phasor signals to visualize\n";
+  ss << ANSI_COLOR_WHITE << "  websock(true)   " << COOL_COLOR_ORANGE << "- stream audio to the jsEQ browser analyzer/oscilloscope\n\n";
 
   ss << ANSI_COLOR_RESET;
   return ss.str();
@@ -766,7 +818,8 @@ static std::string help_overview() {
   ss << ANSI_COLOR_WHITE << "                      " << COOL_COLOR_ORANGE << "  transverb compressor sculptor gran djeq resonator\n";
   ss << ANSI_COLOR_WHITE << "  help midi         " << COOL_COLOR_ORANGE << "- MIDI: init, assign, record, quantize, CC map, conversion\n";
   ss << ANSI_COLOR_WHITE << "  help mixer        " << COOL_COLOR_ORANGE << "- routing, xfader, scheduling, global sends\n";
-  ss << ANSI_COLOR_WHITE << "  help phasor       " << COOL_COLOR_ORANGE << "- phasor signals, factory functions, visualization\n\n";
+  ss << ANSI_COLOR_WHITE << "  help phasor       " << COOL_COLOR_ORANGE << "- phasor signals, factory functions\n";
+  ss << ANSI_COLOR_WHITE << "  help viz          " << COOL_COLOR_ORANGE << "- draw_bar, draw_plot, draw_array, draw_graph, log\n\n";
 
   ss << COOL_COLOR_GREEN << "Quick Start:\n";
   ss << ANSI_COLOR_WHITE << "  let d = drumsynth();          " << COOL_COLOR_ORANGE << "// drum machine\n";
@@ -962,9 +1015,12 @@ std::string build_help(const std::string& topic) {
   if (topic == "mixer"
    || topic == "mix"
    || topic == "routing")         return help_mixer();
-  if (topic == "phasor"
-   || topic == "viz"
-   || topic == "visual")          return help_phasor();
+  if (topic == "phasor")         return help_phasor();
+  if (topic == "viz"
+   || topic == "visual"
+   || topic == "visualization"
+   || topic == "draw"
+   || topic == "display")         return help_viz();
 
   // Unknown topic — show overview with a note
   std::stringstream ss;

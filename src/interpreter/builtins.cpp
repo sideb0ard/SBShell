@@ -60,6 +60,58 @@ double GetRandomBetweenNegativeOneAndOne() {
   return val;
 }
 
+// draw_array / draw_graph: (arr, height, width, "label", at=, row=).
+// Always goes through the display queue (drawn on the next tick when
+// there's no at=) so it shares row pinning with draw_plot.
+std::shared_ptr<object::Object> QueueChartDisplay(
+    const std::vector<std::shared_ptr<object::Object>>& args, DisplayType type,
+    const char* name) {
+  if (args.empty()) return evaluator::NULLL;
+  auto arr = std::dynamic_pointer_cast<object::Array>(args[0]);
+  if (!arr)
+    return evaluator::NewError("%s: first arg must be an array of numbers",
+                               name);
+
+  ScheduledDisplayItem item;
+  item.type = type;
+  for (auto& el : arr->elements_) {
+    auto num = std::dynamic_pointer_cast<object::Number>(el);
+    item.vals.push_back(num ? num->value_ : 0.0);
+  }
+
+  int at_tick = -1;
+  int numbers_seen = 0;  // 1st number = height, 2nd = width
+  item.width = 0;        // 0 = default, 2 columns per value
+  for (int i = 1; i < (int)args.size(); i++) {
+    if (auto at_obj = std::dynamic_pointer_cast<object::At>(args[i])) {
+      at_tick = (int)at_obj->value_;
+    } else if (auto row_obj = std::dynamic_pointer_cast<object::Row>(args[i])) {
+      item.row = (int)row_obj->value_;
+    } else if (auto num = std::dynamic_pointer_cast<object::Number>(args[i])) {
+      if (numbers_seen == 0)
+        item.height = std::clamp((int)num->value_, 1, 32);
+      else if (numbers_seen == 1)
+        item.width = std::clamp((int)num->value_, 1, 1000);
+      numbers_seen++;
+    } else if (auto l = std::dynamic_pointer_cast<object::String>(args[i])) {
+      item.label = l->value_;
+    }
+  }
+
+  int cur = global_mixr->midi_tick_.load();
+  if (at_tick >= 0) {
+    int tick_in_bar = cur % PPBAR;
+    int bar_start = (tick_in_bar <= PPBAR / 2) ? (cur - tick_in_bar)
+                                               : (cur - tick_in_bar + PPBAR);
+    item.target_tick = bar_start + at_tick;
+    item.bar_pos = at_tick;
+  } else {
+    item.target_tick = cur;
+  }
+  display_queue.push(std::move(item));
+  return evaluator::NULLL;
+}
+
 std::shared_ptr<object::Array> ExtractArrayFromPattern(
     std::array<std::vector<std::shared_ptr<MusicalEvent>>, PPBAR>
         evaluated_pat) {
@@ -1234,53 +1286,13 @@ std::unordered_map<std::string, std::shared_ptr<object::BuiltIn>> built_ins = {
      std::make_shared<object::BuiltIn>(
          [](const std::vector<std::shared_ptr<object::Object>>& args)
              -> std::shared_ptr<object::Object> {
-           if (args.empty()) return evaluator::NULLL;
-           auto arr = std::dynamic_pointer_cast<object::Array>(args[0]);
-           if (!arr)
-             return evaluator::NewError(
-                 "draw_array: first arg must be an array of numbers");
-
-           ScheduledDisplayItem item;
-           item.type = DisplayType::ARRAY;
-           for (auto& el : arr->elements_) {
-             auto num = std::dynamic_pointer_cast<object::Number>(el);
-             item.vals.push_back(num ? num->value_ : 0.0);
-           }
-
-           int at_tick = -1;
-           bool height_set = false;
-           for (int i = 1; i < (int)args.size(); i++) {
-             if (auto at_obj = std::dynamic_pointer_cast<object::At>(args[i])) {
-               at_tick = (int)at_obj->value_;
-             } else if (auto row_obj =
-                            std::dynamic_pointer_cast<object::Row>(args[i])) {
-               item.row = (int)row_obj->value_;
-             } else if (auto h =
-                            std::dynamic_pointer_cast<object::Number>(args[i]);
-                        h && !height_set) {
-               item.height = std::clamp((int)h->value_, 1, 32);
-               height_set = true;
-             } else if (auto l = std::dynamic_pointer_cast<object::String>(
-                            args[i])) {
-               item.label = l->value_;
-             }
-           }
-
-           // Always goes through the display queue (rendered on the next tick
-           // when there's no at=) so it shares row pinning with draw_plot.
-           int cur = global_mixr->midi_tick_.load();
-           if (at_tick >= 0) {
-             int tick_in_bar = cur % PPBAR;
-             int bar_start = (tick_in_bar <= PPBAR / 2)
-                                 ? (cur - tick_in_bar)
-                                 : (cur - tick_in_bar + PPBAR);
-             item.target_tick = bar_start + at_tick;
-             item.bar_pos = at_tick;
-           } else {
-             item.target_tick = cur;
-           }
-           display_queue.push(std::move(item));
-           return evaluator::NULLL;
+           return QueueChartDisplay(args, DisplayType::ARRAY, "draw_array");
+         })},
+    {"draw_graph",
+     std::make_shared<object::BuiltIn>(
+         [](const std::vector<std::shared_ptr<object::Object>>& args)
+             -> std::shared_ptr<object::Object> {
+           return QueueChartDisplay(args, DisplayType::GRAPH, "draw_graph");
          })},
     {"funcz", std::make_shared<object::BuiltIn>(
                   [](const std::vector<std::shared_ptr<object::Object>>& args)

@@ -326,11 +326,18 @@ static const std::vector<CommandHelp> kCommands = {
     {"draw_plot", "Utility", "draw_plot(val, width=40, \"label\", at=, row=)",
      "Draws a scrolling sparkline of 0-1 values (one history per label).", "",
      "draw_plot(signal_from(ph), 60, \"lfo\");"},
-    {"draw_array", "Utility", "draw_array(arr, height=1, \"label\", at=, row=)",
+    {"draw_array", "Utility", "draw_array(arr, height=1, width, \"label\", at=, row=)",
      "Draws an array of 0-1 values as a bar chart, one cell per element (e.g. a spectrum).",
-     "height: rows tall (1 = one-line sparkline). row=: pin to that terminal row.\n"
-     "at=: tick within the bar to draw at. Values outside 0-1 are clamped.",
-     "draw_array(spectrum(dx, 16), 8, \"dx\", row=1);"},
+     "height: rows tall (1 = one-line sparkline).\n"
+     "width: total columns, shared evenly between the values (default 2 per value).\n"
+     "row=: pin to that terminal row. at=: tick within the bar to draw at.\n"
+     "Values outside 0-1 are clamped.",
+     "draw_array(spectrum(dx, 16), 8, 64, \"dx\", row=1);"},
+    {"draw_graph", "Utility", "draw_graph(arr, height=1, width, \"label\", at=, row=)",
+     "Draws an array of 0-1 values as a line graph (points joined up), e.g. one cycle of a sine.",
+     "Same arguments as draw_array. Drawn with braille dots, so the line is 4x finer\n"
+     "than a text row and 2x finer than a column.",
+     "draw_graph(wav, 6, 64, \"sine\", row=1);"},
 };
 // clang-format on
 

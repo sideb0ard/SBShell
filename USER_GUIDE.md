@@ -2153,87 +2153,60 @@ change_steps(ph, 3840 / 3);    // speed up to 1/3 bar
 reset(ph);                      // snap phase back to 0.0
 ```
 
-### Factory Functions
+### Ramp Helpers
 
-These closures are defined in `startup.sb` so they are always available. Each factory call returns a new independent stateful function — closures capture their own private variables that persist across every `run()` call.
+These are defined in `startup.sb`, so they're always available. Call each one in `setup()`: every call returns a new, independent function that keeps its own state across every `run()` call.
 
-#### `ramp2slope_factory()` — Instantaneous Slope / Derivative
+#### `ramp_rate()` — A Ramp at a Different Speed
 
-```javascript
-let ramp2slope_factory = fn() {
-  let history_val = 0;          // captured in closure — persists forever
-  fn(newval) {
-    let delta = newval - history_val;
-    history_val = newval;
-    if (delta < -0.5) { return 1 + delta; }  // handle 1→0 wrap-around
-    if (delta >  0.5) { return 1 - delta; }
-    return delta;
-  }
-}
-```
+Returns `fn(ramp, rate)`: a new 0→1 ramp running `rate` times as fast as the input ramp. Each tick it adds the input's movement (from `ramp_slope`) times `rate` to its own phase, and wraps at 1. That wrap is the trigger event. Its phase carries across bar boundaries, and the rate can change on every call (see the FM example below).
 
-Returns `fn(sig)` that computes the per-tick rate of change of the ramp. Normally returns ~`1/steps` per tick (e.g. ~0.00026 for a 3840-tick phasor). The wrap-around correction means when the ramp resets from 1.0 to 0.0, you get a small positive value instead of a large negative spike. Used internally by `ramp_div_factory`.
+| rate | cycles/bar | ticks/cycle | effect |
+|------|-----------|-------------|--------|
+| `3` | 3 | 1280 | 3 evenly-spaced triggers |
+| `5` | 5 | 768 | 5 even triggers |
+| `8/3` | 2.67 | 1440 | phase drifts — pattern repeats every 3 bars |
+| `0.5` | 0.5 | 7680 | one cycle every 2 bars |
+
+Non-integer rates (e.g. `8/3`) produce patterns that shift across consecutive bars before repeating. This gives euclidean-like rhythmic variation without a discrete grid.
 
 ```javascript
-let slope = ramp2slope_factory();
-let ds = slope(sig);   // ~0.00026/tick; near 0 at wrap boundary
-```
-
-#### `ramp_div_factory()` — Fractional-Speed Sub-Ramp
-
-```javascript
-let ramp_div_factory = fn() {
-  let normalize_ramp = ramp2slope_factory();  // captures its own slope fn
-  let accum = 0;                              // phase accumulator — persists
-  return fn(sig_val, ratio) {
-    let val = normalize_ramp(sig_val) / ratio;
-    accum = accum + val;
-    if (accum >= 1) { accum = accum - 1; }
-    if (accum < 0)  { accum = accum + 1; }
-    return accum;
-  }
-}
-```
-
-Returns `fn(sig, ratio)` that runs a new 0→1 ramp at `ratio` of the master ramp speed. Each tick: the master's slope is divided by `ratio` and added to `accum`. When `accum` crosses 1 it wraps — that wrap is the trigger event. Because `accum` lives in `setup()` it carries phase across bar boundaries.
-
-| ratio | cycles/bar | ticks/cycle | effect |
-|-------|-----------|-------------|--------|
-| `1/3` | 3 | 1280 | 3 evenly-spaced triggers |
-| `1/5` | 5 | 768 | 5 even triggers |
-| `3/8` | 2.67 | 1440 | phase drifts — pattern cycles over 3 bars |
-| `3/15` | 5 | 768 | equivalent to `1/5` |
-
-Irrational or non-integer ratios (e.g. `3/8`) produce patterns that shift across consecutive bars before repeating. This gives euclidean-like rhythmic variation without a discrete grid.
-
-```javascript
-let div1 = ramp_div_factory();   // each call is independent
-let div2 = ramp_div_factory();
+let sub1 = ramp_rate();   // each call is independent
+let sub2 = ramp_rate();
 // inside run() for loop:
-let s1 = div1(r, 1/3);          // 3 even triggers per bar
-let s2 = div2(r, 3/8);          // ~2.67/bar, evolves over 3 bars
+let s1 = sub1(r, 3);      // 3 even triggers per bar
+let s2 = sub2(r, 8/3);    // ~2.67/bar, evolves over 3 bars
 ```
 
-#### `ramp2trigger_factory()` — Wrap-Around Trigger
+Pass `NULL` as the ramp to reset its phase to 0: `sub1(NULL, 1);`
+
+#### `wrap_trigger()` — Fire Once Per Cycle
+
+Returns `fn(ramp)`: `true` once per cycle, at the moment the ramp wraps from ~1.0 back to ~0.0. It looks for a jump bigger than half the ramp's range, which only happens on a wrap. Combine it with `ramp_rate` to fire notes at any rhythmic subdivision.
 
 ```javascript
-let ramp2trigger_factory = fn() {
-  let history_val = 0;
-  fn(newval) {
-    let delta = abs(newval - history_val);
-    history_val = newval;
-    if (delta > 0.5) { return true; }
-    return false;
-  }
-}
+let hit = wrap_trigger();
+if (hit(s1)) { note_on_at(sg, 60, i, vel=80, dur=120); }
 ```
 
-Returns `fn(sig)` that returns `true` exactly once per ramp cycle, at the moment the accumulator wraps from ~1.0 back to ~0.0. The threshold of 0.5 catches any jump larger than half the ramp range — which only happens on a wrap. Combine with `ramp_div` to fire notes at any rhythmic subdivision.
+#### `ramp_slope()` — How Fast a Ramp Is Moving
+
+Returns `fn(ramp)`: how much the ramp moved since the last call. Normally that's ~`1/steps` per tick (e.g. ~0.00026 for a 3840-tick phasor). When the ramp wraps from 1.0 to 0.0 you get a small positive value instead of a large negative spike. `ramp_rate` uses it internally.
 
 ```javascript
-let trig = ramp2trigger_factory();
-if (trig(sub)) { note_on_at(sg, 60, i, vel=80, dur=120); }
+let slope = ramp_slope();
+let ds = slope(sig);   // ~0.00026/tick
 ```
+
+#### Old Names
+
+Older tracks use the previous names, which still work:
+
+| Old | New | Note |
+|---|---|---|
+| `ramp_div_factory()` | `ramp_rate()` | The old ratio *divides* the speed: `1/3` = 3 per bar, `3/8` = ~2.67. `ramp_rate` multiplies: `3`, `8/3`. |
+| `ramp2trigger_factory()` | `wrap_trigger()` | Same behaviour |
+| `ramp2slope_factory()` | `ramp_slope()` | Same behaviour |
 
 ### Multiple Harmonic Phasors
 
@@ -2279,7 +2252,7 @@ for i in range(0, pplooplen) {
 
 ## 12. Signal Visualization
 
-SoundB0ard has two built-in functions for visualizing signals and values in the terminal in real time: `draw_bar` (horizontal bar graph) and `draw_plot` (rolling sparkline). Both update in-place without scrolling, and can be scheduled tick-accurately inside for loops using `at=`.
+SoundB0ard has four built-in functions for visualizing signals and values in the terminal in real time: `draw_bar` (horizontal bar graph), `draw_plot` (rolling sparkline), `draw_array` (bar chart of a whole array) and `draw_graph` (line graph of a whole array). All of them update in place without scrolling, and can be scheduled tick-accurately inside for loops using `at=`. Type `help viz` in Sbsh for a quick reference.
 
 ### draw_bar — Horizontal Bar Graph
 
@@ -2318,30 +2291,63 @@ for (let i = 0; i < 3840; i++) {
 
 ### draw_array — Array Bar Chart
 
-Draws a whole array of 0.0-1.0 values at once, one cell per element, e.g. the output of `spectrum()`. The first number is the height in rows: 1 (the default) gives a one-line sparkline with each cell coloured by its level; more rows give a level-meter style bar chart that's green at the bottom, yellow higher up and red at the top. Values outside 0-1 are clamped and non-numbers count as 0.
+Draws a whole array of 0.0-1.0 values at once, one cell per element, e.g. the output of `spectrum()`. The first number is the height in rows: 1 (the default) gives a one-line sparkline with each cell coloured by its level; more rows give a level-meter style bar chart that's green at the bottom, yellow higher up and red at the top. An optional second number is the total width in columns, shared evenly between the values (by default each value is 2 columns wide). Values outside 0-1 are clamped and non-numbers count as 0.
 
 ```javascript
 draw_array([0.1, 0.5, 0.9, 0.3]);                     // one line
 draw_array(spectrum(dx, 16), 8, "dx", row=1);         // 8-row analyzer pinned at the top
+draw_array(spectrum(dx, 16), 8, 64, "dx", row=1);     // same, 64 columns wide
 draw_array(spectrum(sbdrum, 8), 4, "drums", row=10);  // a second one below it
+```
+
+A wider chart makes each value a wider block. For a smoother curve (e.g. a sine), give it more values instead:
+
+```javascript
+let wav = [];
+for (let i = 0; i < 64; i++) {
+  push(wav, (sin(TWO_PI * i / 64) + 1) / 2);
+}
+draw_array(wav, 8, 64, "sine");   // 64 values, 1 column each
 ```
 
 It takes the same `row=` and `at=` as `draw_plot`. With `row=N` it takes up rows N to N+height-1, so leave that much space between stacked displays. Without `row=` it redraws in place at the cursor.
 
+### draw_graph — Line Graph
+
+Takes the same arguments as `draw_array`, `(arr, height, width, "label", at=, row=)`, but draws a line through the values instead of bars, so a sine looks like a sine. It's drawn with braille characters: each one holds a 2x4 grid of dots, so the line is 4 times finer than a text row and twice as fine as a column. Neighbouring points are joined, so steep parts stay connected.
+
+```javascript
+let wav = [];
+for (let i = 0; i < 16; i++) {
+  push(wav, (sin(TWO_PI * i / 16) + 1) / 2);
+}
+draw_graph(wav, 6, 32, "sine");
+```
+```
+     [    ⢀⠤⠒⠊⠉⠉⠒⠢⣀                   ]
+     [  ⡠⠔⠁        ⠑⢄                 ]
+     [⡠⠊             ⠑⢄               ]
+     [                 ⠑⢄             ]
+     [                   ⠑⢄        ⢀⡠⠊]
+sine [                     ⠉⠒⠤⢄⣀⡠⠤⠒⠁  ]
+```
+
+It needs a font with braille characters, which most terminal fonts on macOS have.
+
 ### row= — Multi-Row Stacked Display
 
-Both functions accept a `row=N` keyword argument that pins the output to N lines above the cursor. This lets you stack multiple visualizations without them overwriting each other.
+All the draw functions accept a `row=N` keyword argument that pins the output to terminal row N (1 is the top line). Pinned rows are kept out of the scrolling area, so normal output scrolls underneath them, and you can stack several visualizations without them overwriting each other. Ctrl-L clears the screen but keeps the pinned rows. `draw_plot` with both `at=` and `row=` switches to waveform mode: it draws one bar across the row (each value lands in the column for its position in the bar) and clears the row at the start of the next bar.
 
 ```javascript
 // Three signals displayed simultaneously on separate rows
 for (let i = 0; i < 3840; i++) {
   let sig1 = signal_from(ph1);
   let sig2 = signal_from(ph2);
-  let sig3 = ramp_div1(sig1, 1/4);
+  let sig3 = sub1(sig1, 4);    // sub1 = ramp_rate(), made in setup()
   if (i % stride == 0) {
-    draw_plot(sig1, plot_width, "raw",  at = i, row = 1);
-    draw_plot(sig2, plot_width, "div2", at = i, row = 2);
-    draw_plot(sig3, plot_width, "div4", at = i, row = 3);
+    draw_plot(sig1, plot_width, "raw", at = i, row = 1);
+    draw_plot(sig2, plot_width, "ph2", at = i, row = 2);
+    draw_plot(sig3, plot_width, "x4 ", at = i, row = 3);
   }
 }
 ```
@@ -2355,47 +2361,42 @@ let phazor_draw = comp()
 {
   setup()
   {
-    let fullramp = phasor(3840);       // master 1-bar ramp
+    let fullramp = phasor(32);         // master 1-bar ramp, 32 steps
 
-    let ramp_div1 = ramp_div_factory();
-    let ramp_div2 = ramp_div_factory();
-    let ramp_div3 = ramp_div_factory();
+    let sub1 = ramp_rate();
+    let sub2 = ramp_rate();
+    let sub3 = ramp_rate();
 
-    let ramp2tri1 = ramp2trigger_factory();
-    let ramp2tri2 = ramp2trigger_factory();
-
-    let plot_width = 80;               // match terminal width
-    let stride = 3840 / plot_width;    // 48 ticks per column
+    let hit1 = wrap_trigger();
+    let hit2 = wrap_trigger();
   }
   run()
   {
-    for (let i = 0; i < 3840; i++) {
+    for (let i = 0; i < 32; i++) {     // 120 ticks per step
       let r = signal_from(fullramp);
 
-      let s1 = ramp_div1(r, 3/8);            // ~2.67 cycles/bar; drifts
-      let s2 = ramp_div2(r, 3/15);           // 5 cycles/bar (= 1/5)
-      let mod_ratio = max(s2, 0.001);         // avoid div/0
-      let s3 = ramp_div3(s1, mod_ratio);      // s1 speed modulated by s2
+      let s1 = sub1(r, 8/3);             // ~2.67 cycles/bar; drifts
+      let s2 = sub2(r, 5);               // 5 cycles/bar
+      let s3 = sub3(s1, 1 + 4 * s2);     // s1 sped up 1x-5x by s2 (FM)
 
-      if (ramp2tri1(s1)) { note_on_at(sg,  60, i, vel=80, dur=120); }
-      if (ramp2tri2(s2)) { note_on_at(sg2, 64, i, vel=60, dur=80);  }
+      if (hit1(s1)) { note_on_at(sg,  60, i * 120, vel=80, dur=120); }
+      if (hit2(s2)) { note_on_at(sg2, 64, i * 120, vel=60, dur=80);  }
 
-      if (i % stride == 0) {
-        draw_plot(r,  plot_width, "r  ", at=i, row=1);
-        draw_plot(s1, plot_width, "s1 ", at=i, row=2);
-        draw_plot(s2, plot_width, "s2 ", at=i, row=3);
-        draw_plot(s3, plot_width, "s3 ", at=i, row=4);
-      }
+      draw_plot(r,  32, "r  ", at=i*120, row=1);
+      draw_plot(s1, 32, "s1 ", at=i*120, row=2);
+      draw_plot(s2, 32, "s2 ", at=i*120, row=3);
+      draw_plot(s3, 32, "s3 ", at=i*120, row=4);
     }
   }
 }
 ```
 
 Key points:
-- Each `ramp_div_factory()` call is independent — they share the master ramp as input but hold separate accumulators.
-- `ramp2trigger_factory` fires when the divider output wraps (delta > 0.5), not on the master ramp.
-- `draw_plot` with `at=i` and `row=N` pins each signal to a fixed terminal row. `Ctrl-L` parks the cursor below all active rows automatically.
-- Width 80 with `stride = 3840/80 = 48` means one column per 48 ticks — a full bar maps cleanly to the terminal width.
+- `phasor(32)` with a 32-step loop calculates 32 times a bar rather than on every one of the 3840 ticks. That's far lighter on the CPU and gives the same triggers. Each step is 120 ticks, hence `i * 120` for `at=` and `note_on_at`.
+- Each ramp must move less than half a cycle per step for `wrap_trigger` to spot the wrap, so with 32 steps keep ramps under about 16 cycles per bar (`s3` here peaks at ~13). Use `phasor(64)` and a 64-step loop for faster ramps.
+- Each `ramp_rate()` call is independent — they share the master ramp as input but each keeps its own phase.
+- `wrap_trigger` fires when the sub-ramp wraps, not on the master ramp.
+- `draw_plot` with `at=` and `row=N` pins each signal to a fixed terminal row, one column per step. `Ctrl-L` parks the cursor below all active rows automatically.
 
 **Tips:**
 - Leave at least `row=` + 1 blank lines at the bottom of your terminal before the prompt so the display doesn't overlap it

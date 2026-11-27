@@ -1,5 +1,6 @@
 #include <cmdloop.h>
 #include <display_queue.h>
+#include <graph_render.h>
 #include <locale.h>
 #include <midi_cmds.h>
 #include <mixer.h>
@@ -221,12 +222,12 @@ static void ReservePlotRows(int last_row) {
   fflush(stdout);
 }
 
-// draw_array: a bar chart, one 2-column cell per value, `height` rows tall.
-// Each row is coloured by how high up it is (green, yellow, then red at the
-// top), like a level meter.
-static void RenderArrayItem(const ScheduledDisplayItem &item) {
-  static const char *sparks[] = {" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"};
-  const int height = std::max(1, item.height);
+// Draws pre-built chart lines (the part inside the [ ]) for draw_array and
+// draw_graph: pinned at item.row if set, otherwise in place at the cursor.
+// The label goes on the bottom line.
+static void EmitChartLines(const ScheduledDisplayItem &item,
+                           const std::vector<std::string> &lines) {
+  const int height = static_cast<int>(lines.size());
   std::stringstream ss;
 
   if (item.row > 0) {
@@ -238,29 +239,10 @@ static void RenderArrayItem(const ScheduledDisplayItem &item) {
 
   const std::string pad(item.label.size(), ' ');
   for (int line = 0; line < height; line++) {
-    const int level = height - 1 - line;  // 0 = bottom row
-    const double row_top = (double)(level + 1) / height;
-    const char *color = row_top <= 0.5   ? COOL_COLOR_GREEN
-                        : row_top <= 0.8 ? COOL_COLOR_YELLOW
-                                         : ANSI_COLOR_RED;
     if (item.row > 0) ss << "\033[" << (item.row + line) << ";1H";
     if (!item.label.empty())
       ss << (line == height - 1 ? item.label : pad) << " ";
-    ss << "[" << color;
-    for (double v : item.vals) {
-      v = std::min(std::max(v, 0.0), 1.0);
-      // Eighths of a row filled in this row for this value
-      int eighths = (int)std::lround(v * height * 8) - level * 8;
-      eighths = std::min(std::max(eighths, 0), 8);
-      if (height == 1) {
-        // Single row: colour each cell by its own value instead
-        ss << (v < 0.5   ? COOL_COLOR_GREEN
-               : v < 0.8 ? COOL_COLOR_YELLOW
-                         : ANSI_COLOR_RED);
-      }
-      ss << sparks[eighths] << sparks[eighths];
-    }
-    ss << ANSI_COLOR_RESET << "]\033[K";
+    ss << "[" << lines[line] << ANSI_COLOR_RESET << "]\033[K";
     if (item.row <= 0 && line < height - 1) ss << "\n";
   }
 
@@ -274,11 +256,70 @@ static void RenderArrayItem(const ScheduledDisplayItem &item) {
   std::cout << ss.str() << std::flush;
 }
 
+// draw_array: a bar chart, `height` rows tall. Each value gets a cell 2
+// columns wide, or with a width set, the width is shared out evenly between
+// the values (each gets at least 1 column). Each row is coloured by how high
+// up it is (green, yellow, then red at the top), like a level meter.
+static void RenderArrayItem(const ScheduledDisplayItem &item) {
+  static const char *sparks[] = {" ", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"};
+  const int height = std::max(1, item.height);
+
+  // Columns per value: value i covers [i*W/n, (i+1)*W/n), so cells differ
+  // by at most one column and the total is exactly W.
+  const int n = (int)item.vals.size();
+  const int total_width = item.width > 0 ? std::max(item.width, n) : n * 2;
+  std::vector<int> cell_cols(n);
+  for (int i = 0; i < n; i++)
+    cell_cols[i] = (int)((long)(i + 1) * total_width / n) -
+                   (int)((long)i * total_width / n);
+
+  std::vector<std::string> lines;
+  for (int line = 0; line < height; line++) {
+    const int level = height - 1 - line;  // 0 = bottom row
+    const double row_top = (double)(level + 1) / height;
+    const char *color = row_top <= 0.5   ? COOL_COLOR_GREEN
+                        : row_top <= 0.8 ? COOL_COLOR_YELLOW
+                                         : ANSI_COLOR_RED;
+    std::stringstream ls;
+    ls << color;
+    for (int i = 0; i < n; i++) {
+      double v = std::min(std::max(item.vals[i], 0.0), 1.0);
+      // Eighths of a row filled in this row for this value
+      int eighths = (int)std::lround(v * height * 8) - level * 8;
+      eighths = std::min(std::max(eighths, 0), 8);
+      if (height == 1) {
+        // Single row: colour each cell by its own value instead
+        ls << (v < 0.5   ? COOL_COLOR_GREEN
+               : v < 0.8 ? COOL_COLOR_YELLOW
+                         : ANSI_COLOR_RED);
+      }
+      for (int c = 0; c < cell_cols[i]; c++) ls << sparks[eighths];
+    }
+    lines.push_back(ls.str());
+  }
+  EmitChartLines(item, lines);
+}
+
+// draw_graph: the values as a braille line graph (see graph_render.h).
+// Same size rules as draw_array: width defaults to 2 columns per value.
+static void RenderGraphItem(const ScheduledDisplayItem &item) {
+  const int n = (int)item.vals.size();
+  const int width = item.width > 0 ? item.width : std::max(n * 2, 1);
+  std::vector<std::string> lines;
+  for (auto &row : BrailleGraphRows(item.vals, width, std::max(1, item.height)))
+    lines.push_back(COOL_COLOR_GREEN + row);
+  EmitChartLines(item, lines);
+}
+
 static void RenderDisplayItem(
     const ScheduledDisplayItem &item,
     std::unordered_map<std::string, std::deque<double>> &plot_bufs) {
   if (item.type == DisplayType::ARRAY) {
     RenderArrayItem(item);
+    return;
+  }
+  if (item.type == DisplayType::GRAPH) {
+    RenderGraphItem(item);
     return;
   }
   std::stringstream ss;

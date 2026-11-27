@@ -1,4 +1,10 @@
-let ramp2slope_factory = fn()
+# --- phasor helpers (see `help phasor`) ---------------------------------
+# Each call, e.g. `let sub = ramp_rate();` in setup(), makes an independent
+# helper that keeps its own state.
+
+# ramp_slope(): fn(ramp) -> how much the ramp moved since the last call.
+# Handles the 1->0 wrap, so it's a steady small positive value.
+let ramp_slope = fn()
 {
   let history_val = 0;
   fn(newval) {
@@ -15,18 +21,21 @@ let ramp2slope_factory = fn()
   }
 }
 
-let ramp_div_factory = fn()
+# ramp_rate(): fn(ramp, rate) -> a new 0-1 ramp running `rate` times as
+# fast as the input. rate 3 = 3 cycles per input cycle, 8/3 = ~2.67,
+# 0.5 = half speed. The rate can change every call (e.g. modulated by
+# another ramp). Pass NULL as the ramp to reset it to 0.
+let ramp_rate = fn()
 {
-  let normalize_ramp = ramp2slope_factory();
+  let slope = ramp_slope();
   let accum = 0;
 
-  return fn(sig_val, ratio) {
+  return fn(sig_val, rate) {
     if (sig_val == NULL) {
       accum = 0;
       return 0;
     }
-    let val = normalize_ramp(sig_val) / ratio;
-    accum = accum + val;
+    accum = accum + slope(sig_val) * rate;
     if (accum >= 1) {
       accum = accum - 1;
     }
@@ -37,7 +46,9 @@ let ramp_div_factory = fn()
   }
 }
 
-let ramp2trigger_factory = fn()
+# wrap_trigger(): fn(ramp) -> true once per cycle, when the ramp wraps
+# from 1 back to 0.
+let wrap_trigger = fn()
 {
   let history_val = 0;
   fn(newval) {
@@ -50,6 +61,23 @@ let ramp2trigger_factory = fn()
     return false;
   }
 }
+
+# Old names, kept so older tracks still work.
+let ramp2slope_factory = ramp_slope;
+let ramp2trigger_factory = wrap_trigger;
+# ramp_div_factory's ratio divided the speed (1/3 = 3 cycles per bar);
+# ramp_rate's multiplies it, so convert.
+let ramp_div_factory = fn()
+{
+  let sub = ramp_rate();
+  return fn(sig_val, ratio) {
+    if (sig_val == NULL) {
+      return sub(NULL, 1);
+    }
+    return sub(sig_val, 1 / ratio);
+  }
+}
+# --- end phasor helpers -------------------------------------------------
 
 let briff = fn(root)
 {

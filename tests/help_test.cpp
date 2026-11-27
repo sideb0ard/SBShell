@@ -41,4 +41,17 @@ TEST(HelpTest, UnknownTopicSuggestsSimilarCommands) {
   EXPECT_NE(out.find("note_on_at"), std::string::npos);
 }
 
+TEST(HelpTest, HelpVizCoversAllDrawFunctions) {
+  std::string out = build_help("viz");
+  for (const char* fn :
+       {"draw_bar(", "draw_plot(", "draw_array(", "draw_graph(", "log("}) {
+    EXPECT_NE(out.find(fn), std::string::npos) << fn;
+  }
+  EXPECT_EQ(build_help("visual"), out);
+}
+
+TEST(HelpTest, OverviewListsHelpViz) {
+  EXPECT_NE(build_help().find("help viz"), std::string::npos);
+}
+
 }  // namespace

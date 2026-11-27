@@ -1,9 +1,11 @@
 // cppcheck-suppress-file syntaxError
 #include "interpreter/evaluator.hpp"
 
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -11,6 +13,7 @@
 #include <vector>
 
 #include "audio_action_queue.h"
+#include "filereader.hpp"
 #include "gtest/gtest.h"
 #include "interpreter/lexer.hpp"
 #include "interpreter/object.hpp"
@@ -698,6 +701,93 @@ TEST_F(EvaluatorTest, RandStepsPlacesExactHits) {
         1;
   }
   EXPECT_TRUE(step0_hit);
+}
+
+// The phasor helpers live in startup.sb; load just that section.
+std::shared_ptr<object::Object> EvalWithPhasorHelpers(const std::string &code) {
+  std::string path = std::string(__FILE__);
+  path = path.substr(0, path.rfind("/tests/")) + "/startup.sb";
+  // Cut at the end marker first, then strip comments the way Sbsh does
+  // when it loads a file.
+  std::ifstream in(path);
+  std::stringstream buf;
+  buf << in.rdbuf();
+  std::string src = buf.str();
+  auto end = src.find("# --- end phasor helpers");
+  EXPECT_NE(end, std::string::npos) << "phasor helpers not found in " << path;
+  std::string section_path = testing::TempDir() + "phasor_helpers.sb";
+  std::ofstream(section_path) << src.substr(0, end);
+  return TestEval(ReadFileContents(section_path) + "\n" + code);
+}
+
+// Runs a 1-bar ramp (0 -> 1 over 3840 ticks) for `bars` bars through
+// sub(ramp, rate), counting wraps after the first (warm-up) bar.
+std::string CountWraps(const std::string &make_sub, const std::string &rate,
+                       int bars) {
+  return "let sub = " + make_sub +
+         "; let trig = wrap_trigger(); let hits = 0;"
+         "for (let b = 0; b < " +
+         std::to_string(bars + 1) +
+         "; b++) {"
+         "  for (let i = 0; i < 3840; i++) {"
+         "    let t = trig(sub(i / 3840, " +
+         rate +
+         "));"
+         "    if (b > 0) { if (t) { hits = hits + 1; } }"
+         "  }"
+         "}"
+         "hits;";
+}
+
+TEST_F(EvaluatorTest, RampRateMultipliesSpeed) {
+  EXPECT_TRUE(TestNumberObject(
+      EvalWithPhasorHelpers(CountWraps("ramp_rate()", "3", 1)), 3));
+  EXPECT_TRUE(TestNumberObject(
+      EvalWithPhasorHelpers(CountWraps("ramp_rate()", "8/3", 3)), 8));
+  EXPECT_TRUE(TestNumberObject(
+      EvalWithPhasorHelpers(CountWraps("ramp_rate()", "0.5", 2)), 1));
+}
+
+// Old tracks use ramp_div_factory, whose ratio divides the speed.
+TEST_F(EvaluatorTest, RampDivFactoryAliasKeepsOldBehaviour) {
+  EXPECT_TRUE(TestNumberObject(
+      EvalWithPhasorHelpers(CountWraps("ramp_div_factory()", "1/3", 1)), 3));
+  EXPECT_TRUE(TestNumberObject(
+      EvalWithPhasorHelpers(CountWraps("ramp_div_factory()", "3/8", 3)), 8));
+  EXPECT_TRUE(TestBooleanObject(
+      EvalWithPhasorHelpers("ramp2trigger_factory == wrap_trigger;"), true));
+}
+
+// The help example runs the ramps at 32 steps per bar instead of every tick.
+// The FM ramp (out_sig3) must trigger the same number of times either way.
+TEST_F(EvaluatorTest, CoarseStepsGiveSameTriggersAsEveryTick) {
+  auto fm_hits = [](int steps) {
+    std::string n = std::to_string(steps);
+    return EvalWithPhasorHelpers(
+        "let sub1 = ramp_rate(); let sub2 = ramp_rate(); let sub3 = "
+        "ramp_rate();"
+        "let hit3 = wrap_trigger(); let hits = 0;"
+        "for (let b = 0; b < 4; b++) {"
+        "  for (let i = 0; i < " +
+        n +
+        "; i++) {"
+        "    let r = i / " +
+        n +
+        ";"
+        "    let s1 = sub1(r, 8/3);"
+        "    let s2 = sub2(r, 5);"
+        "    let t = hit3(sub3(s1, 1 + 4 * s2));"
+        "    if (b > 0) { if (t) { hits = hits + 1; } }"
+        "  }"
+        "}"
+        "hits;");
+  };
+  auto fine = std::dynamic_pointer_cast<object::Number>(fm_hits(3840));
+  auto coarse = std::dynamic_pointer_cast<object::Number>(fm_hits(32));
+  ASSERT_TRUE(fine && coarse);
+  std::cout << "FM triggers over 3 bars: every tick " << fine->value_
+            << ", 32 steps " << coarse->value_ << "\n";
+  EXPECT_NEAR(coarse->value_, fine->value_, 1);
 }
 
 }  // namespace
