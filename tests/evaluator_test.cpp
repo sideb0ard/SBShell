@@ -790,4 +790,25 @@ TEST_F(EvaluatorTest, CoarseStepsGiveSameTriggersAsEveryTick) {
   EXPECT_NEAR(coarse->value_, fine->value_, 1);
 }
 
+std::string ParseOutput(const std::string &input) {
+  testing::internal::CaptureStdout();
+  auto lex = std::make_shared<lexer::Lexer>(input);
+  auto parsley = std::make_unique<parser::Parser>(lex);
+  parsley->ParseProgram();
+  return testing::internal::GetCapturedStdout();
+}
+
+TEST_F(EvaluatorTest, ProcessWithoutHashSuggestsFix) {
+  std::string out = ParseOutput("p10 my_comp;");
+  EXPECT_NE(out.find("did you mean: p10 # my_comp;"), std::string::npos) << out;
+
+  out = ParseOutput("p3 99;");
+  EXPECT_NE(out.find("p3 needs '#', '$' or '<'"), std::string::npos) << out;
+  EXPECT_NE(out.find("got '99'"), std::string::npos) << out;
+
+  // Valid forms print no error.
+  EXPECT_EQ(ParseOutput("p1 # my_comp;").find("Error"), std::string::npos);
+  EXPECT_EQ(ParseOutput("p1 $ \"bd*4\";").find("Error"), std::string::npos);
+}
+
 }  // namespace

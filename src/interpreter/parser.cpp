@@ -1095,6 +1095,22 @@ void Parser::ConsumePatternFunctions(
 
 std::shared_ptr<ast::Statement> Parser::ParseProcessStatement() {
   auto process = std::make_shared<ast::ProcessStatement>(cur_token_);
+  const std::string proc_name = "p" + cur_token_.literal_;  // literal is "10"
+
+  if (!PeekTokenIs(token::SLANG_DOLLAR) && !PeekTokenIs(token::SLANG_HASH) &&
+      !PeekTokenIs(token::SLANG_LT)) {
+    std::cout << "Error: " << proc_name << " needs '#', '$' or '<' after it";
+    if (PeekTokenIs(token::SLANG_IDENT)) {
+      std::cout << " - did you mean: " << proc_name << " # "
+                << peek_token_.literal_ << ";";
+    } else {
+      std::cout << ", got '" << peek_token_.literal_ << "'";
+    }
+    std::cout << "\n  " << proc_name << " # my_comp;      run a comp"
+              << "\n  " << proc_name << " $ \"bd*4\";       play a pattern"
+              << std::endl;
+    return nullptr;
+  }
 
   //  TIDAL PATTERN
   if (PeekTokenIs(token::SLANG_DOLLAR)) {
@@ -1173,7 +1189,10 @@ std::shared_ptr<ast::Statement> Parser::ParseProcessStatement() {
 
   if (!process->tidal_pattern_ && !process->mod_pattern_ &&
       !process->computation_name_) {
-    std::cout << "WUFF< COULDNT WORK OUT EXPRESSSION!" << std::endl;
+    std::cout << "Error: " << proc_name
+              << " - couldn't work out what to run (pattern or comp name "
+                 "missing?)"
+              << std::endl;
     return nullptr;
   }
 
