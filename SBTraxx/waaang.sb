@@ -16,6 +16,12 @@ let dx6 = NULL;
 let dx7 = NULL;
 
 # chordincrblah_comp()
+# global_DELrevblah_comp
+# global_revblah_comp
+
+# PLAYblah_comp
+# PLAY2blah_comp
+# Mello end - PLAY7blah_comp
 
 let init = fn()
 {
@@ -31,12 +37,15 @@ let init = fn()
   send("delay", perc2);
   send("delay", perc3);
   send("delay", perc4);
-  # dx Departoot // LoocySynthTOO
-  load_preset(dx, "aqua2lung");
+  # dx Departoot // LoocySynthTOO // KERRZx // aqua2lung
+  load_preset(dx, "KERRZx"); // IFIWASACARPENTER
   load_preset(dx2, "QUITRZ");
   #load_preset(dx, "jazz_organ");
   #load_preset(dx2, "QUITRZ");
-  load_preset(dx3, "IFIWASACARPENTER");
+  #load_preset(dx3, "IFIWASACARPENTER");
+  #load_preset(dx3, "THUMNZ");
+  #load_preset(dx3, "KERRZx");
+  load_preset(dx3, "SMOOUTH");
   dx4 = fm();
   dx5 = fm();
   dx6 = fm();
@@ -45,20 +54,21 @@ let init = fn()
   #load_preset(dx4, "mo_jazz");
   load_preset(dx5, "MAW2");
   #load_preset(dx4, "jorhan");
-  load_preset(dx4, "kotokoto__");
+  load_preset(dx4, "ORGAN");
   #load_preset(dx6, "plukguitar");
   load_preset(dx6, "StabBanjo");
   #load_preset(dx7, "WaterStrin");
   #load_preset(dx7, "SMMNAENZ");
-  load_preset(dx7, "POPpunk");
+  load_preset(dx7, "prejazz");
   load_preset(sbdrum, "KEERIC");
   vol dx2 0.3;
+  vol dx 0.4;
   maw7 = loop(TWMAWLoops/maw9.wav);
   set maw7:len 4;
   vol maw7 0;
   add_fx(maw7, "filter");
   set maw7:fx0:freq 8000;
-  PLAYblah_comp();
+  #PLAYblah_comp();
   p50 # chordincrblah_comp;
 }
 
@@ -69,17 +79,87 @@ let PLAYblah_comp = comp()
   }
   run()
   {
-    vol maw7 1;
+    #vol maw7 1;
     p1 # mmoooblah_comp;
+    p20 # moddx3blah_comp;
     #p1 # rhmblah_comp;
     p2 # phazor_draw;
-    #p5 # rebblah_comp;
     p6 # twtwtblah_comp;
     # p10 # mmoooblah_comp;
     #p12 # ooopblah_comp;
+    #global_revblah_comp();
 
   }
 }
+
+let iNEWPLAYblah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    p2 # phazor_draw;
+    p6 # twtwtblah_comp;
+    global_DELrevblah_comp();
+    p5 # DX4MELLSTOOblah_comp;
+  }
+}
+let iNEWPLAY2blah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    vol maw7 1;
+    p4 # ooopblah_comp;
+  }
+}
+let iNEWPLAY3blah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    vol maw7 0;
+  }
+}
+let iNEWPLAY4blah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    vol maw7 1;
+    p12 # sbbbblah_comp;
+  }
+}
+let iNEWPLAY5blah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    vol maw7 0;
+    p7 # DX4MELLSblah_comp;
+  }
+}
+let iNEWPLAY6blah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    vol maw7 1;
+    p12 # "";
+  }
+}
+
 let PLAY2blah_comp = comp()
 {
   setup()
@@ -87,11 +167,10 @@ let PLAY2blah_comp = comp()
   }
   run()
   {
-    #p1 # "";
-    rhmblah_comp();
-    p3 # basssslah_comp;
-    p4 # ooopblah_comp;
-    p2 # "";
+    global_DELrevblah_comp();
+    vol maw7 1;
+    p12 # sbbbblah_comp;
+    #p7 # DX4MELLSblah_comp;
   }
 }
 
@@ -103,54 +182,9 @@ let PLAY3blah_comp = comp()
   run()
   {
     vol maw7 0;
+    global_DELrevblah_comp();
     p1 # "";
-    p3 # rhmblah_comp;
     p9 # hhblah_comp;
-    #p5 # sinblah_comp;
-  }
-}
-
-let PLAY3TOOblah_comp = comp()
-{
-  setup()
-  {
-  }
-  run()
-  {
-    p5 # "";
-    p9 # "":
-  }
-}
-
-let PLAY4blah_comp = comp()
-{
-  setup()
-  {
-  }
-  run()
-  {
-    load_preset(dx2, "PBR_S-Gang");
-    vol dx2 0.6;
-    vol maw7 1;
-    p1 # "";
-    p5 # melDX2blah_comp;
-    p3 # "";
-    p4 # "";
-    p9 # "";
-    p12 # sbbbblah_comp;
-    # NEEDS A NEW BEAT
-  }
-}
-let PLAY5blah_comp = comp()
-{
-  setup()
-  {
-  }
-  run()
-  {
-    vol maw7 0;
-    p1 # "";
-    p4 # ooopblah_comp;
   }
 }
 
@@ -161,12 +195,61 @@ let PLAY5TOOOOblah_comp = comp()
   }
   run()
   {
-    p12 # "";
-    p4 # "";
+    vol maw7 0;
     p5 # DX4MELLSTOOblah_comp;
-    p7 # DX4MELLSblah_comp;
+    #p7 # DX4MELLSblah_comp;
   }
 }
+
+let PLAY4blah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    global_revblah_comp();
+    load_preset(dx2, "PBR_S-Gang");
+    vol dx2 0.6;
+    vol maw7 0.6;
+    p1 # "";
+    p3 # "";
+    p5 # melDX2blah_comp;
+    p4 # "";
+    p9 # "";
+    p12 # sbbbblah_comp;
+    # NEEDS A NEW BEAT
+  }
+}
+
+let PLAY5TOOOObetweenblah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    p12 # "";
+    global_DELrevblah_comp();
+    p3 # "";
+    p4 # "";
+    #p7 # DX4MELLSblah_comp;
+  }
+}
+# vol maw7 0;
+let PLAY5TOOOOblah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    vol maw7 0;
+    p5 # DX4MELLSTOOblah_comp;
+    #p7 # DX4MELLSblah_comp;
+  }
+}
+
 
 let PLAY5BLAHAHH = comp()
 {
@@ -176,21 +259,32 @@ let PLAY5BLAHAHH = comp()
   run()
   {
     vol maw7 1;
-    p12 # sbbbblah_comp;
+    #p12 # sbbbblah_comp;
+    p4 # ooopblah_comp;
   }
 }
 
-## RISER
-## BEAT BACK with variant of melblah_comp
-let PLAY6TOOblah_comp = comp()
+let PLAY6BLAHAHbbH = comp()
 {
   setup()
   {
   }
   run()
   {
-    p2 # melblah_comp;
-    p7 # "":
+    vol maw7 0;
+    #p12 # sbbbblah_comp;
+  }
+}
+
+let PLAY6ooooBLAHAHbbH = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    vol maw7 1;
+    p12 # sbbbblah_comp;
   }
 }
 
@@ -202,13 +296,44 @@ let PLAY7blah_comp = comp()
   }
   run()
   {
-    p2 # sinblah_comp;
-    vol maw7 1;
-    p4 # ooopblah_comp;
+    p12 # sinblah_comp;
+    p5 # "";
+    vol sbdrum 0;
+  }
+}
+let PLAY7TOOblah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    #p5 # DX4MELLSTOOblah_comp;
+    vol maw7 0;
   }
 }
 
+# global_revblah_comp();
+# PLAY5BLAHAHH();
 
+let PLAY8blah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    p4 # "";
+    #load_preset(dx2, "QUITRZ");
+    #p1 # mmoooblah_comp;
+    sched(0, 0, 0.8, 3840 * 2, "global_delay(%)");
+    sched(0, 0, 0.7, 3840 * 2, "vol dx3 %");
+
+    sched(3840*2, 1, 0, 3840 * 8, "mvol(%)");
+  }
+}
+
+# p12 # "";
 
 # QUITRZ // plukguitar
 let sinblah_comp = comp()
@@ -269,15 +394,13 @@ let rhmblah_comp = comp()
 {
   setup()
   {
-    let pat1 = [0, 28, 28, 0,  0, 30, 0, 0,  0, 28, 28, 0,  0, 30, 0, 0];
-    let pat2 = [0, 0, 28, 37,  0, 37, 0, 0,  0, 0, 28, 37,  0, 37, 0, 0];
-    let pat3 = [0, 33, 39, 0,  33, 33, 0, 0,  0, 33, 39, 0,  33, 33, 0, 0];
-    let pat4 = [0, 0, 37, 0,  30, 40, 0, 0,  0, 0, 0, 37,  0, 37, 32, 0];
-    let pat5 = [0, 0, 0, 0,  0, 0, 28, 0,  0, 0, 0, 0,  0, 0, 28, 0];
-    let patz = [pat2, pat2, pat2, pat1];
-    let osclen = 13;
+    let pat1 = [1, 0, 1, 1,  0, 1, 0, 0,  1, 1, 1, 1,  0, 0, 0, 0];
+    let pat2 = [1, 0, 0, 1,  0, 0, 0, 1,  0, 0, 1, 0,  1, 0, 0, 0];
+    let patz = [pat1, pat2];
+    let pax = 0;
+    let osclen = 1;
     let cnt = 0;
-    let step = TWO_PI / osclen;
+    let step = TWO_PI / osclen / 16;
     let swng = 38;
     let durz = [100, 90, 400, 200, 50, 80, 50, 50, 25];
     let drx = 0;
@@ -286,18 +409,22 @@ let rhmblah_comp = comp()
   }
   run()
   {
-    if (count % 4 == 0) {
-      let chrd = notes_in_chord(chrdbasez[cx], key, 0, 1);
+    if (count % 2 == 0) {
+      let chrd = up(notes_in_chord(chrdbasez[cx], key, 0, 1), 12);
       let chx = 0;
-      cnt = cnt + step;
-      let idx = floor(scale(sin(cnt), -1, 1, 0, len(patz)));
-      let mel = patz[idx];
+
+      let mel = patz[pax];
+      pax = incr(pax, 0, len(patz));
       #play_array(dx, mel);
       for (let i = 0; i < 16; i++) {
         let offs = swng;
         if (i % 2 == 0) {
           offs = 0;
         }
+        let v = sin(cnt);
+        cnt = cnt + step;
+        let o4fb = scale(v, -1, 1, 10, 70);
+        set dx:op4fb o4fb at = i * pp;
         if (mel[i] > 0) {
           note_on_at(dx, chrd[chx] + 12, i * pp + offs, dur = durz[drx], vel = velz[vlx]);
           chx = incr(chx, 0, len(chrd));
@@ -465,24 +592,22 @@ let mmoooblah_comp = comp()
     let chrd = notes_in_chord(chrdbasez[cx], key, 0, 1);
     let chx = 0;
 
-    if (count % 13 < 11) {
-      let valz = [];
-      for (let i = 0; i < 16; i++) {
-        push(valz, scale(sin(cnt), -1, 1, 0.5, 1));
-        cnt = cnt + inck;
-        set dx3:op2out 60 * valz[i] at = i * pp;
-        #set dx3:o3rat 22 * valz[i] at = i * pp;
-      }
+    let valz = [];
+    for (let i = 0; i < 16; i++) {
+      push(valz, scale(sin(cnt), -1, 1, 0.5, 1));
+      cnt = cnt + inck;
+      set dx3:op2out 60 * valz[i] at = i * pp;
+      #set dx3:o3rat 22 * valz[i] at = i * pp;
+    }
 
-      for (let i = 0; i < len(first_hits); i++) {
-        note_on_at(dx3, chrd[chx] + 12, first_hits[i], dur = durz[drx], vel = velz[vlx]);
-        drx = incr(drx, 0, len(durz));
-        chx = incr(chx, 0, len(chrd));
-      }
-      for (let i = 0; i < len(second_hits); i++) {
-        note_on_at(dx3, chrd[chx] + 24, second_hits[i], dur = durz[drx], vel = velz[vlx]);
-        drx = incr(drx, 0, len(durz));
-      }
+    for (let i = 0; i < len(first_hits); i++) {
+      note_on_at(dx3, chrd[chx] + 12, first_hits[i], dur = durz[drx], vel = velz[vlx]);
+      drx = incr(drx, 0, len(durz));
+      chx = incr(chx, 0, len(chrd));
+    }
+    for (let i = 0; i < len(second_hits); i++) {
+      note_on_at(dx3, chrd[chx] + 24, second_hits[i], dur = durz[drx], vel = velz[vlx]);
+      drx = incr(drx, 0, len(durz));
     }
   }
 }
@@ -652,28 +777,33 @@ let bblah_comp = comp()
   }
 }
 
-# dx4 =- THUMNZ // mo_jazz“
+# dx4 =- THUMNZ // mo_jazz“ // ORGAN
 let basssslah_comp = comp()
 {
   setup()
   {
-    let beat1 = [1, 0, 0, 0,  0, 0, 1, 0,  1, 0, 0, 1,  0, 0, 0, 0];
-    let beat2 = [1, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 0,  0, 1, 0, 0];
+    let beat1 = [1, 0, 1, 0,  1, 0, 1, 0,  1, 0, 1, 1,  0, 0, 1, 0];
+    let beat2 = [1, 0, 0, 1,  0, 1, 0, 0,  0, 1, 0, 0,  0, 1, 0, 0];
     let beat3 = [0, 0, 1, 0,  0, 0, 1, 0,  0, 0, 1, 0,  1, 0, 0, 0];
 
     let fre = 7.4;
     let cnt = 0;
     let inck = fre * TWO_PI / 16;
+
+    let chofz = [0, 0, 24, 12, 12, 0];
+    let chx = 0;
   }
   run()
   {
     let velz = [];
     let durz = [];
+    let fbz = [];
     for (let i = 0; i < 16; i++) {
       let val = sin(cnt);
       cnt = cnt + inck;
       push(velz, scale(val, -1, 1, 90, 127));
-      push(durz, scale(val, -1, 1, 250, 1827));
+      push(durz, scale(val, -1, 1, 150, 827));
+      push(fbz, scale(val, -1, 1, 0, 90));
       # let frq = scale(val, -1, 1, 1800, 13000);
       # let fq = scale(val, -1, 1, 6, 9.8);
       # let lfr = scale(val, -1, 1, 1.5, 8);
@@ -683,12 +813,12 @@ let basssslah_comp = comp()
       #set mo:fq fq at = i * pp;
     }
 
-    let chrd = up(notes_in_chord(chrdbasez[cx], key, 0, 1), 24);
-    let cx = 0;
+    let chrd = up(notes_in_chord(chrdbasez[cx], key, 0, 1), chofz[chx]);
 
     let beat = beat1;
     if (count % 2 == 1) {
       beat = beat2;
+      chx = incr(chx, 0, len(chofz));
     }
     if (count % 8 == 7) {
       beat = beat3;
@@ -698,9 +828,11 @@ let basssslah_comp = comp()
       if (i % 2 == 0) {
         offs = 0;
       }
-      if (beat[i] == 1 && rand(100) > 30) {
-        note_on_at(dx4, chrd[cx], i * pp + offs, dur = durz[i], vel = velz[i]);
-        cx = incr(cx, 0, len(chrd));
+      set dx4:op4fb fbz[i] at= i*pp;
+      if (beat[i] == 1) {
+        #note_on_at(dx4, chrd[cx], i * pp + offs, dur = durz[i], vel = velz[i]);
+        note_on_at(dx4, chrd, i * pp + offs, dur = durz[i], vel = velz[i]);
+        #cx = incr(cx, 0, len(chrd));
       }
     }
   }
@@ -717,27 +849,30 @@ let ooopblah_comp = comp()
 {
   setup()
   {
-    let freqr = 2.3;
+    let freqr = 3.3;
     let inck = TWO_PI * freqr / 16;
     let ct = 0;
   }
   run()
   {
-    let pat = rand_array(16, 0, 5);
-    for (let i = 0; i < 16; i++) {
-      let offs = 34;
-      if (i % 2 == 0) {
-        offs = 0;
-      }
-      if (pat[i] < len(percz)) {
-        note_on_at(percz[pat[i]], 1, i * pp + offs, dur = 50);
-        let val = scale(sin(ct), -1, 1, 0.4, 2.7);
-        set percz[pat[i]]:pitch val at = i * pp;
-        ct = ct + inck;
-
+    if (count % 4 < 3) {
+      let pat = rand_array(16, 0, 5);
+      for (let i = 0; i < 16; i++) {
+        let offs = 38;
+        if (i % 2 == 0) {
+          offs = 0;
+        }
+        if (pat[i] < len(percz)) {
+          let v = sin(ct);
+          let val = scale(v, -1, 1, 0.4, 2.7);
+          let vul = scale(v, -1, 1, 50, 90);
+          let drr = scale(v, -1, 1, 20, 80);
+          note_on_at(percz[pat[i]], 1, i * pp + offs, dur = drr, vel = vul);
+          set percz[pat[i]]:pitch val at = i * pp;
+          ct = ct + inck;
+        }
       }
     }
-
   }
 }
 
@@ -797,7 +932,7 @@ let phazor_draw = comp()
       let out_sig3 = sub3(out_sig1, 1 + 4 * out_sig2);  // FM!
       #set jac:idx scale(out_sig1, 0, 1, 0, 100) at = i * pp;
       #set maw7:pitch scale(out_sig3,0, 1, 0.4, 2.9) at = i *  pp;
-      set maw7:fx0:freq 100 + (10000 * out_sig3) at = i * pp;
+      set maw7:fx0:freq 100 + (7000 * out_sig3) at = i * pp;
       push(outz, out_sig3);
       #push(outz, (sin(acc) + 1) / 2);
       #push(houtz, (out_sig3));
@@ -828,6 +963,12 @@ let twtwtblah_comp = comp()
     }
     if (count % 12 == 11) {
       set maw7:slowdown 1;
+    }
+    if (count % 17 == 12) {
+      set maw7:gate 1;
+    }
+    if (count % 5 == 1) {
+      set maw7:speedulate 1;
     }
   }
 }
@@ -887,7 +1028,7 @@ let DX4MELLSblah_comp = comp()
   }
   run()
   {
-    let chrd = notes_in_chord(chrdbasez[cx], key, 0, 1);
+    let chrd = notes_in_chord(chrdbasez[cx], key, 2, 1);
     #cx = incr(cx, 0, len(chrdbasez));
     #note_on(dx4, chrd, dur = 1000);
     note_on(dx6, chrd, dur = durz[drx]);
@@ -903,6 +1044,10 @@ let DX4MELLSTOOblah_comp = comp()
     let pat2 = [1, 0, 0, 1,  1, 0, 1, 1,  0, 1, 1, 1,  1, 0, 1, 0];
     let durz = [100, 90, 150, 200, 100, 50, 150];
     let drx = 0;
+
+    let freq = 7;
+    let inck = TWO_PI * freq / 32;
+    let acc = 0;
   }
   run()
   {
@@ -910,6 +1055,16 @@ let DX4MELLSTOOblah_comp = comp()
     if (count % 6 == 5) {
       pat = pat2;
     }
+
+    let pppp = 3840 / 32;
+    for (let i = 0; i < 32; i++) {
+      let v = sin(acc);
+      let oo = scale(v, -1, 1, 80, 90);
+      acc = acc + inck;
+      set dx7:op2out oo at = i * pppp;
+      #print(v);
+    }
+
 
     let chrd = notes_in_chord(chrdbasez[cx], key, 0, 1);
     #cx = incr(cx, 0, len(chrdbasez));
@@ -995,6 +1150,50 @@ let sbbbblah_comp = comp()
           note_on_at(sbdrum, 7, i * pp + offz, vel = v);
         }
       }
+    }
+  }
+}
+
+let global_revblah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    sched(0, 0.4, 0, 3840*4, "global_reverb(%)");
+  }
+}
+
+let global_DELrevblah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    sched(0, 0.4, 0, 3840*4, "global_delay(%)");
+  }
+}
+
+# dx3 SMOOUTH
+let moddx3blah_comp = comp()
+{
+  setup()
+  {
+    let freq = 0.4;
+    let inck = freq * TWO_PI / 32;
+    let cntt =0;
+  }
+  run()
+  {
+    let lpp =3840 / 32;
+    for (let i = 0; i < 32; i++) {
+      let v = sin(cntt);
+      cntt = cntt + inck;
+      let scaled_val = (v + 1) / 2;
+      set dx3:e1att (scaled_val) * 400 + 25 at = i * lpp;
+      #set dx3:e2att (scaled_val) * 200 + 25 at = i * lpp;
     }
   }
 }
