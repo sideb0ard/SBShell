@@ -1,3 +1,4 @@
+#include <fm_randomizer.h>
 #include <fmsynth.h>
 #include <math.h>
 #include <midi_freq_table.h>
@@ -32,12 +33,6 @@ static const int NUM_RATIOS = sizeof(dx_ratios) / sizeof(dx_ratios[0]);
 std::vector<double> GetDxRatios() {
   return std::vector<double>(dx_ratios, dx_ratios + NUM_RATIOS);
 }
-
-namespace {
-float GetRandRatio() {
-  return dx_ratios[rand() % NUM_RATIOS];
-}
-}  // namespace
 
 FMSynth::FMSynth() {
   type = FMSYNTH_TYPE;
@@ -113,10 +108,7 @@ std::string FMSynth::Info() {
   ss << "   midi_osc:" << active_midi_osc
      << " porta:" << m_settings.m_portamento_time_ms
      << " pitchrange:" << m_settings.m_pitchbend_range << "\n";
-  ss << "   op1fb:" << m_settings.m_op1_feedback
-     << " op2fb:" << m_settings.m_op2_feedback
-     << " op3fb:" << m_settings.m_op3_feedback
-     << " op4fb:" << m_settings.m_op4_feedback << "\n";
+  ss << "   op4fb:" << m_settings.m_op4_feedback << "\n";
 
   ss << "   vel2att:" << m_settings.m_velocity_to_attack_scaling
      << " note2dec:" << m_settings.m_note_number_to_decay_scaling
@@ -449,12 +441,11 @@ bool FMSynth::PrepareForPlay() {
 
 void FMSynth::Update() {
   global_synth_params.voice_params.voice_mode = m_settings.m_voice_mode;
-  global_synth_params.voice_params.op1_feedback =
-      m_settings.m_op1_feedback / 100.0;
-  global_synth_params.voice_params.op2_feedback =
-      m_settings.m_op2_feedback / 100.0;
-  global_synth_params.voice_params.op3_feedback =
-      m_settings.m_op3_feedback / 100.0;
+  // op1-3 self-feedback disabled: preset values (m_opN_feedback) are still
+  // loaded/saved, just not applied. Restore the /100.0 mapping to re-enable.
+  global_synth_params.voice_params.op1_feedback = 0.0;
+  global_synth_params.voice_params.op2_feedback = 0.0;
+  global_synth_params.voice_params.op3_feedback = 0.0;
   global_synth_params.voice_params.op4_feedback =
       m_settings.m_op4_feedback / 100.0;
   global_synth_params.voice_params.portamento_time_msec =
@@ -552,10 +543,10 @@ void FMSynth::Update() {
   } else if (m_settings.m_lfo1_mod_dest1 == DX_LFO_DEST_AMP_MOD) {
     modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC1_OUTPUT_AMP, true);
     modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC1_FO, false);
-  } else  // vibrato
+  } else  // vibrato: LFO bends this operator's pitch
   {
-    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC1_OUTPUT_AMP, true);
-    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC1_FO, false);
+    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC1_OUTPUT_AMP, false);
+    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC1_FO, true);
   }
 
   // LFO1 DEST2
@@ -565,10 +556,10 @@ void FMSynth::Update() {
   } else if (m_settings.m_lfo1_mod_dest2 == DX_LFO_DEST_AMP_MOD) {
     modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC2_OUTPUT_AMP, true);
     modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC2_FO, false);
-  } else  // vibrato
+  } else  // vibrato: LFO bends this operator's pitch
   {
-    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC2_OUTPUT_AMP, true);
-    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC2_FO, false);
+    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC2_OUTPUT_AMP, false);
+    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC2_FO, true);
   }
 
   // LFO1 DEST3
@@ -578,10 +569,10 @@ void FMSynth::Update() {
   } else if (m_settings.m_lfo1_mod_dest3 == DX_LFO_DEST_AMP_MOD) {
     modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC3_OUTPUT_AMP, true);
     modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC3_FO, false);
-  } else  // vibrato
+  } else  // vibrato: LFO bends this operator's pitch
   {
-    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC3_OUTPUT_AMP, true);
-    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC3_FO, false);
+    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC3_OUTPUT_AMP, false);
+    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC3_FO, true);
   }
 
   // LFO1 DEST4
@@ -591,10 +582,10 @@ void FMSynth::Update() {
   } else if (m_settings.m_lfo1_mod_dest4 == DX_LFO_DEST_AMP_MOD) {
     modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC4_OUTPUT_AMP, true);
     modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC4_FO, false);
-  } else  // vibrato
+  } else  // vibrato: LFO bends this operator's pitch
   {
-    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC4_OUTPUT_AMP, true);
-    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC4_FO, false);
+    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC4_OUTPUT_AMP, false);
+    modmatrix.EnableMatrixRow(SOURCE_LFO1, DEST_OSC4_FO, true);
   }
 }
 
@@ -634,62 +625,9 @@ std::shared_ptr<FMSynthVoice> FMSynth::GetOldestVoiceWithNote(int midi_note) {
 }
 
 void FMSynth::Randomize() {
-  snprintf(m_settings.m_settings_name, sizeof(m_settings.m_settings_name), "%s",
-           "-- random UNSAVED--");
-
-  m_settings.m_voice_mode = rand() % 8;
-  m_settings.m_portamento_time_ms = rand() % 5000;
-  m_settings.m_pitchbend_range = (rand() % 12) + 1;
-  // m_settings.m_velocity_to_attack_scaling = rand() % 2;
-  m_settings.m_note_number_to_decay_scaling = rand() % 2;
-  m_settings.m_reset_to_zero = rand() % 2;
-  m_settings.m_legato_mode = rand() % 2;
-
-  m_settings.m_lfo1_intensity = ((float)rand()) / RAND_MAX;
-  m_settings.m_lfo1_rate = 0.02 + ((float)rand()) / (RAND_MAX / 20);
-  m_settings.m_lfo1_waveform = rand() % MAX_LFO_OSC;
-  m_settings.m_lfo1_mod_dest1 = rand() % 3;
-  m_settings.m_lfo1_mod_dest2 = rand() % 3;
-  m_settings.m_lfo1_mod_dest3 = rand() % 3;
-  m_settings.m_lfo1_mod_dest4 = rand() % 3;
-
-  m_settings.m_op1_waveform = rand() % MAX_OSC;
-  m_settings.m_op1_ratio = GetRandRatio();
-  m_settings.m_op1_detune_cents = (rand() % 20) - 10;
-  m_settings.m_eg1_attack_ms = rand() % 300;
-  m_settings.m_eg1_decay_ms = rand() % 300;
-  m_settings.m_eg1_sustain_lvl = ((float)rand()) / RAND_MAX;
-  m_settings.m_eg1_release_ms = rand() % 300;
-  m_settings.m_op1_output_lvl = 90 + (rand() % 5);
-
-  m_settings.m_op2_waveform = rand() % MAX_OSC;
-  m_settings.m_op2_ratio = GetRandRatio();
-  m_settings.m_op2_detune_cents = (rand() % 20) - 10;
-  m_settings.m_eg2_attack_ms = rand() % 300;
-  m_settings.m_eg2_decay_ms = rand() % 400;
-  m_settings.m_eg2_sustain_lvl = ((float)rand()) / RAND_MAX;
-  m_settings.m_eg2_release_ms = rand() % 400;
-  m_settings.m_op2_output_lvl = (rand() % 55) + 40;
-
-  m_settings.m_op3_waveform = rand() % MAX_OSC;
-  m_settings.m_op3_ratio = GetRandRatio();
-  m_settings.m_op3_detune_cents = (rand() % 20) - 10;
-  m_settings.m_eg3_attack_ms = rand() % 300;
-  m_settings.m_eg3_decay_ms = rand() % 400;
-  m_settings.m_eg3_sustain_lvl = ((float)rand()) / RAND_MAX;
-  m_settings.m_eg3_release_ms = rand() % 400;
-  m_settings.m_op3_output_lvl = (rand() % 55) + 40;
-
-  m_settings.m_op4_waveform = rand() % MAX_OSC;
-  m_settings.m_op4_ratio = GetRandRatio();
-  m_settings.m_op4_detune_cents = (rand() % 20) - 10;
-  m_settings.m_eg4_attack_ms = rand() % 400;
-  m_settings.m_eg4_decay_ms = rand() % 500;
-  m_settings.m_eg4_sustain_lvl = ((float)rand()) / RAND_MAX;
-  m_settings.m_eg4_release_ms = rand() % 500;
-  m_settings.m_op4_output_lvl = (rand() % 55) + 40;
-  m_settings.m_op4_feedback = rand() % 70;
-
+  // Seeded once, from rand(), the first time any fmsynth is randomized.
+  static thread_local std::mt19937 rng(static_cast<unsigned>(rand()));
+  fm_randomizer::Randomize(m_settings, rng);
   Update();
 }
 

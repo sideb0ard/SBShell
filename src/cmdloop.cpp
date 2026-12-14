@@ -1,11 +1,13 @@
 #include <cmdloop.h>
 #include <display_queue.h>
+#include <freqview.h>
 #include <graph_render.h>
 #include <locale.h>
 #include <midi_cmds.h>
 #include <mixer.h>
 #include <new_item_cmds.h>
 #include <obliquestrategies.h>
+#include <poll.h>
 #include <readline/history.h>
 #include <readline/readline.h>
 #include <stdio.h>
@@ -19,6 +21,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <filereader.hpp>
 #include <filesystem>
@@ -182,7 +185,7 @@ static const char *kCompletionWords[] = {
     "sched(",
     // Pattern / music helpers
     "eval_pattern(", "print_pattern(", "notes_in_chord(", "notes_in_key(",
-    "print_notes(", "print_keys(", "log(",
+    "print_notes(", "print_keys(", "log(", "freqview(",
     // MIDI
     "midi_rec()", "midi_loop()", "midi_stop()", "midi_reset()", "midi_dump()",
     "midi_quantize(", "midi_bars(", "midi_print()",
@@ -384,6 +387,183 @@ static void RenderDisplayItem(
   std::cout << ss.str() << std::flush;
 }
 
+// repl_queue messages that redraw in place (status bar, draw_bar ...) end
+// with \r, ESC-8 (DEC restore cursor) or ESC-[-u (ANSI restore cursor).
+static bool IsInplaceMsg(const std::string &msg) {
+  return !msg.empty() && (msg.back() == '\r' ||
+                          (msg.size() >= 2 && msg[msg.size() - 2] == '\033' &&
+                           msg.back() == '8') ||
+                          (msg.size() >= 3 && msg[msg.size() - 3] == '\033' &&
+                           msg[msg.size() - 2] == '[' && msg.back() == 'u'));
+}
+
+// Reads whatever keys are waiting (up to wait_ms for the first one).
+// Returns true if the user asked to close the view: Esc on its own, q, or
+// Ctrl-C. Escape sequences (arrow keys etc.) are swallowed.
+static bool FreqviewKeysSayClose(int wait_ms) {
+  pollfd pfd{STDIN_FILENO, POLLIN, 0};
+  if (poll(&pfd, 1, std::max(wait_ms, 0)) <= 0) return false;
+  unsigned char buf[64];
+  ssize_t n = read(STDIN_FILENO, buf, sizeof(buf));
+  for (ssize_t i = 0; i < n; i++) {
+    unsigned char c = buf[i];
+    if (c == 'q' || c == 'Q' || c == 3) return true;
+    if (c != 0x1b) continue;
+    if (i + 1 < n) {
+      // Part of an escape sequence: skip to its final byte
+      i++;
+      if (buf[i] == '[' || buf[i] == 'O') {
+        while (i + 1 < n && !(buf[i + 1] >= 0x40 && buf[i + 1] <= 0x7e)) i++;
+        i++;
+      }
+      continue;
+    }
+    // ESC was the last byte: a lone Esc, unless the rest of a sequence
+    // arrives right behind it.
+    pollfd more{STDIN_FILENO, POLLIN, 0};
+    if (poll(&more, 1, 30) <= 0) return true;
+    unsigned char rest[64];
+    (void)read(STDIN_FILENO, rest, sizeof(rest));
+  }
+  return false;
+}
+
+// freqview(): full-screen live spectrum on the terminal's alternate screen.
+// Runs inside the readline event hook, so it owns the keyboard until Esc / q
+// or freqview(false). Output that arrives meanwhile is held and printed
+// after it closes; ticks, status-bar and other in-place updates are dropped.
+static void RunFreqview() {
+  constexpr double kLoHz = 30.0;
+  constexpr double kHiHz = 16000.0;
+  constexpr double kFloorDb = -72.0;
+  constexpr double kTiltDbPerOct = 3.0;
+  constexpr int kFrameMs = 40;         // ~25 fps
+  constexpr double kFall = 0.025;      // bar fall per frame (0-1 scale)
+  constexpr double kPeakFall = 0.006;  // peak marker fall per frame
+  constexpr int kPeakHoldFrames = 25;  // ~1 s before a peak starts falling
+  constexpr int kMaxWidth = 80;
+  constexpr int kGutter = 6;  // dB labels, e.g. " -24 "
+  const double hz_per_bin =
+      static_cast<double>(SAMPLE_RATE) / Mixer::kViewFftSize;
+
+  std::cout << "\033[?1049h\033[?25l\033[r\033[2J" << std::flush;
+
+  std::vector<double> levels, peaks;
+  std::vector<int> hold;
+  std::vector<std::string> held_msgs;
+  int src = 0;
+  std::string name;
+
+  while (freqview::Current(&src, &name)) {
+    const auto frame_start = std::chrono::steady_clock::now();
+
+    while (auto reply = repl_queue.try_pop()) {
+      if (!reply) continue;
+      const std::string &msg = *reply;
+      if (msg.compare(0, 5, "tick:") == 0 || IsInplaceMsg(msg)) continue;
+      held_msgs.push_back(msg);
+    }
+    while (display_queue.try_pop()) {
+    }
+
+    int rows = 24, cols = 80;
+    struct winsize ws = {};
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) == 0 && ws.ws_row > 1) {
+      rows = ws.ws_row;
+      cols = ws.ws_col;
+    }
+    const int width = std::min(cols, kMaxWidth);
+    const int chart_w = std::max(16, width - kGutter - 2);  // 2 = borders
+    const int chart_h = std::clamp(rows - 6, 6, 40);
+
+    auto bins = global_mixr->Spectrum(src, Mixer::kViewFftSize);
+    std::vector<double> now =
+        bins.empty() ? std::vector<double>(chart_w, 0.0)
+                     : freqview::ColumnLevels(bins, hz_per_bin, chart_w, kLoHz,
+                                              kHiHz, kFloorDb, kTiltDbPerOct);
+    if (static_cast<int>(levels.size()) != chart_w) {
+      levels.assign(chart_w, 0.0);
+      peaks.assign(chart_w, 0.0);
+      hold.assign(chart_w, 0);
+    }
+    for (int i = 0; i < chart_w; i++) {
+      levels[i] = std::max(now[i], levels[i] - kFall);
+      if (now[i] >= peaks[i]) {
+        peaks[i] = now[i];
+        hold[i] = kPeakHoldFrames;
+      } else if (hold[i] > 0) {
+        hold[i]--;
+      } else {
+        peaks[i] = std::max(0.0, peaks[i] - kPeakFall);
+      }
+    }
+
+    std::stringstream ss;
+    ss << "\033[H";
+
+    // Title line: name on the left, keys on the right
+    const std::string left = " freqview  " + name;
+    const std::string right = "Esc / q to close ";
+    int gap = std::max(1, width - static_cast<int>(left.size() + right.size()));
+    ss << COOL_COLOR_ORANGE << " freqview  " << ANSI_COLOR_WHITE << name
+       << std::string(gap, ' ') << COOL_COLOR_ORANGE << right
+       << ANSI_COLOR_RESET << "\033[K\r\n\033[K\r\n";
+
+    auto chart = freqview::ChartRows(levels, peaks, chart_h);
+    for (int line = 0; line < chart_h; line++) {
+      // dB at the top of this row, labelled every 4th row
+      if (line % 4 == 0) {
+        double db = line == 0 ? 0.0 : kFloorDb * line / chart_h;
+        char lbl[16];
+        snprintf(lbl, sizeof(lbl), "%4.0f ", db);
+        ss << ANSI_COLOR_WHITE << lbl << " ";
+      } else {
+        ss << std::string(kGutter, ' ');
+      }
+      ss << ANSI_COLOR_WHITE << "│" << chart[line] << ANSI_COLOR_WHITE << "│"
+         << ANSI_COLOR_RESET << "\033[K\r\n";
+    }
+    ss << std::string(kGutter, ' ') << ANSI_COLOR_WHITE << "└";
+    for (int i = 0; i < chart_w; i++) ss << "─";
+    ss << "┘\033[K\r\n";
+    ss << std::string(kGutter + 1, ' ') << COOL_COLOR_ORANGE
+       << freqview::AxisLabels(chart_w, kLoHz, kHiHz) << ANSI_COLOR_RESET
+       << "\033[K\r\n";
+
+    // Footer: loudest frequency in the raw (untilted) spectrum
+    ss << ANSI_COLOR_WHITE;
+    if (bins.empty()) {
+      ss << " no audio - is the engine running?";
+    } else {
+      int best = 1;
+      for (int k = 2; k < static_cast<int>(bins.size()); k++)
+        if (bins[k] > bins[best]) best = k;
+      char foot[96];
+      snprintf(foot, sizeof(foot),
+               " loudest: %.0f Hz  %.0f dB      (display tilt +%.0f dB/oct "
+               "from 1k)",
+               best * hz_per_bin, bins[best], kTiltDbPerOct);
+      ss << foot;
+    }
+    ss << ANSI_COLOR_RESET << "\033[K\033[J";
+    std::cout << ss.str() << std::flush;
+
+    auto spent = std::chrono::duration_cast<std::chrono::milliseconds>(
+                     std::chrono::steady_clock::now() - frame_start)
+                     .count();
+    if (FreqviewKeysSayClose(kFrameMs - static_cast<int>(spent))) break;
+  }
+
+  freqview::Close();
+  std::cout << "\033[?25h\033[?1049l";
+  int rows = (global_mixr->term_rows_ > 1) ? global_mixr->term_rows_ : 24;
+  printf("\033[s\033[%d;%dr\033[u", max_plot_row + 1, rows - 1);
+  for (const auto &msg : held_msgs) printf("\r\033[K%s\n", msg.c_str());
+  fflush(stdout);
+  rl_on_new_line();
+  cap_and_redisplay();
+}
+
 int event_hook() {
   static int tick_counter = 0;
   static int current_midi_tick = 0;
@@ -426,6 +606,8 @@ int event_hook() {
       rl_resize_terminal();
     }
   }
+
+  if (freqview::Current(nullptr, nullptr)) RunFreqview();
 
   // Drain display_queue into pending list
   while (auto item = display_queue.try_pop()) {
@@ -496,15 +678,8 @@ int event_hook() {
           }
         }
       } else {
-        // In-place display messages end with \r, ESC-8 (DEC restore cursor),
-        // or ESC-[-u (ANSI restore cursor) — skip readline redraw for these.
-        bool is_inplace = !msg.empty() &&
-                          (msg.back() == '\r' ||
-                           (msg.size() >= 2 && msg[msg.size() - 2] == '\033' &&
-                            msg.back() == '8') ||
-                           (msg.size() >= 3 && msg[msg.size() - 3] == '\033' &&
-                            msg[msg.size() - 2] == '[' && msg.back() == 'u'));
-        if (is_inplace) {
+        // In-place display messages skip the readline redraw.
+        if (IsInplaceMsg(msg)) {
           std::cout << msg << std::flush;
         } else {
           // Print above the current readline line without restarting readline.

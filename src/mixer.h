@@ -99,10 +99,16 @@ struct Mixer {
       sound_generators_mutex_;  // Protects sound_generators_ array (read-write
                                 // lock)
   // Recent output of each sound generator; back() is the current sample.
-  // Capacity is the FFT window size so Spectrum() can read a full window.
+  // spectrum() analyses the last kFftSize samples; freqview uses a longer
+  // kViewFftSize window for finer bass resolution (~21 Hz bins vs ~86 Hz).
   static constexpr size_t kFftSize = 512;
-  std::array<CircularBuffer<StereoVal, kFftSize>, MAX_NUM_SOUND_GENERATORS>
+  static constexpr size_t kViewFftSize = 2048;
+  std::array<CircularBuffer<StereoVal, kViewFftSize>, MAX_NUM_SOUND_GENERATORS>
       soundgen_cur_val_{};
+  // Recent final output (post FX and master volume), for freqview().
+  CircularBuffer<StereoVal, kViewFftSize> master_cur_val_{};
+  // Pass as a snapshot/spectrum source to read master_cur_val_.
+  static constexpr int kMixSource = MAX_NUM_SOUND_GENERATORS;
 
   // Per-generator gain for solo fade-in/out. Ramps toward solo_gain_target_
   // each sample to avoid clicks when soloing/unsoloing.
@@ -191,18 +197,21 @@ struct Mixer {
 
   WebsocketServer *websocket_server_{nullptr};
 
-  // On-demand snapshot of a generator's last kFftSize samples. A caller
-  // thread sets snapshot_request_sg_; the audio thread copies into snapshot_
-  // and sets snapshot_ready_. See SnapshotVals().
+  // On-demand snapshot of a source's last snapshot_len_ samples. A source is
+  // a generator id, or kMixSource for the final mix. A caller thread sets
+  // snapshot_len_ then snapshot_request_sg_; the audio thread copies into
+  // snapshot_ and sets snapshot_ready_. See SnapshotVals().
   std::atomic<int> snapshot_request_sg_{-1};  // -1 = no pending request
+  std::atomic<size_t> snapshot_len_{kFftSize};
   std::atomic<bool> snapshot_ready_{false};
-  std::array<StereoVal, kFftSize> snapshot_{};
+  std::array<StereoVal, kViewFftSize> snapshot_{};
   std::mutex snapshot_caller_mutex_;
-  std::vector<StereoVal> SnapshotVals(int sg_num);
-  // dB magnitudes, kFftSize/2 + 1 bins; bin k = k * sample_rate / kFftSize Hz.
-  // Empty if audio isn't running. Don't call from the audio thread.
-  // Values are dBFS: 0 dB = a full-scale sine.
-  std::vector<double> Spectrum(int sg_num);
+  std::vector<StereoVal> SnapshotVals(int src, size_t n = kFftSize);
+  // dB magnitudes, fft_size/2 + 1 bins; bin k = k * sample_rate / fft_size
+  // Hz. fft_size is kFftSize or kViewFftSize. Empty if audio isn't running.
+  // Don't call from the audio thread. Values are dBFS: 0 dB = a full-scale
+  // sine.
+  std::vector<double> Spectrum(int src, size_t fft_size = kFftSize);
   // Spectrum condensed to num_bands log-spaced bands, each 0.0-1.0 (-60 dB
   // and below -> 0, 0 dB -> 1). All zeros if audio isn't running.
   std::vector<double> SpectrumBands(int sg_num, int num_bands);
@@ -370,17 +379,6 @@ struct Mixer {
           soundgen_cur_val_[k].push_back(v);
         }
         sound_generators_mutex_.unlock_shared();
-        if (snapshot_request_sg_.load(std::memory_order_relaxed) >= 0) {
-          int req =
-              snapshot_request_sg_.exchange(-1, std::memory_order_acq_rel);
-          if (req >= 0) {
-            size_t got =
-                soundgen_cur_val_[req].copy_last(snapshot_.data(), kFftSize);
-            // Zero the rest if this generator hasn't produced a full window
-            std::fill(snapshot_.begin() + got, snapshot_.end(), StereoVal{});
-            snapshot_ready_.store(true, std::memory_order_release);
-          }
-        }
       }
       // If we couldn't lock, soundgen_cur_val_ still has cached values from
       // last iteration
@@ -489,6 +487,25 @@ struct Mixer {
 
       out[j] = final_left;
       out[j + 1] = final_right;
+
+      master_cur_val_.push_back(StereoVal{final_left, final_right});
+
+      // Serve a pending spectrum snapshot. The buffers are only written by
+      // this thread, so no lock is needed to read them here.
+      if (snapshot_request_sg_.load(std::memory_order_relaxed) >= 0) {
+        int req = snapshot_request_sg_.exchange(-1, std::memory_order_acq_rel);
+        if (req >= 0) {
+          size_t n = std::min(snapshot_len_.load(std::memory_order_relaxed),
+                              kViewFftSize);
+          const auto &src =
+              (req == kMixSource) ? master_cur_val_ : soundgen_cur_val_[req];
+          size_t got = src.copy_last(snapshot_.data(), n);
+          // Zero the rest if this source hasn't produced a full window
+          std::fill(snapshot_.begin() + got, snapshot_.begin() + n,
+                    StereoVal{});
+          snapshot_ready_.store(true, std::memory_order_release);
+        }
+      }
     }
 
     if (websocket_enabled_ && websocket_server_) {

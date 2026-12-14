@@ -358,6 +358,20 @@ C D E F G A B
 
 ```
 
+#### Random patches - rand(dx)
+
+`rand(dx)` makes a new random patch. Rather than rolling every setting independently (which mostly gave muddy or silent patches), it follows some basic FM sound-design rules:
+
+- **It picks a type first**: pluck, keys, pad, bass or bell. The type sets the envelope shapes and how much modulation there is. `info(dx)` shows it in the patch name, e.g. `-- random pad UNSAVED--`.
+- **Carriers** (the operators you hear in the chosen algorithm) set pitch and loudness. op1 is a carrier in every algorithm and always plays the note itself (ratio 1.0), so random patches are in tune and have a solid fundamental. Other carriers sit on octaves and simple harmonics (0.5, 1, 2, 3, 4), slightly detuned in opposite directions for width, and all carriers are loud (output 82-99).
+- **Modulators** shape the tone, and are never slower than op1: their attack, decay and release are each no longer than op1's, and their sustain is no higher. So the brightness arrives with the note and has faded by the time the note does. Their output levels stay in 55-92, so each one is actually audible, with less depth for high ratios, which get harsh quickly. Ratios are mostly whole numbers for harmonic tones; bells (and now and then other types) get inharmonic ratios like 1.41 or 3.46 for a metallic sound.
+- **No noise waveforms**, mostly sines, with some triangle, saw and square.
+- **Voice**: portamento is usually off (short 15-150 ms glides when it's on, more often on basses), op4 feedback is mostly light, and the LFO is either off, a slow wobble of the modulators' levels (a moving timbre), tremolo on the carriers, or gentle vibrato on all four operators (never on basses).
+
+LFO destinations (`l1_dest1`-`l1_dest4`, one per operator) take 0 = off, 1 = amp (tremolo on a carrier, a timbre wobble on a modulator) or 2 = vibrato. Vibrato depth is `l1_int` × 2 semitones. Put it on every operator to bend the whole note; on just one operator it pulls that operator out of tune with the rest, which on a modulator gives a shimmering, chorus-like timbre.
+
+If you like a result, save it straight away with `save_preset(dx, "NAME")`: the next `rand(dx)` replaces it.
+
 ### Subtractive Synth - subsynth()
 Classic analog-style synthesis with oscillators and filters.
 
@@ -2252,7 +2266,7 @@ for i in range(0, pplooplen) {
 
 ## 12. Signal Visualization
 
-SoundB0ard has four built-in functions for visualizing signals and values in the terminal in real time: `draw_bar` (horizontal bar graph), `draw_plot` (rolling sparkline), `draw_array` (bar chart of a whole array) and `draw_graph` (line graph of a whole array). All of them update in place without scrolling, and can be scheduled tick-accurately inside for loops using `at=`. Type `help viz` in Sbsh for a quick reference.
+SoundB0ard has four built-in functions for visualizing signals and values in the terminal in real time: `draw_bar` (horizontal bar graph), `draw_plot` (rolling sparkline), `draw_array` (bar chart of a whole array) and `draw_graph` (line graph of a whole array). All of them update in place without scrolling, and can be scheduled tick-accurately inside for loops using `at=`. There's also `freqview()`, a full-screen live spectrum analyser for the studio. Type `help viz` in Sbsh for a quick reference.
 
 ### draw_bar — Horizontal Bar Graph
 
@@ -2333,6 +2347,25 @@ sine [                     ⠉⠒⠤⢄⣀⡠⠤⠒⠁  ]
 ```
 
 It needs a font with braille characters, which most terminal fonts on macOS have.
+
+### freqview — Full-Screen Spectrum Analyser
+
+`freqview()` takes over the terminal with a live spectrum of the whole mix (after FX and master volume). `freqview(dx)` shows just one sound generator. Press **Esc** or **q** to close it: the REPL comes back exactly as it was. It's meant for the studio, for a quick look at what the current sound is doing, not for live sets.
+
+```javascript
+freqview();      // whole mix
+freqview(dx);    // just dx
+freqview(false); // close it from code (e.g. from a comp)
+```
+
+The display is 80 columns wide and as tall as the terminal allows, on a log frequency scale from 30 Hz to 16 kHz, labelled along the bottom, with dB down the left. It redraws about 25 times a second. Bars fall back smoothly, and a white `▔` marks each column's recent peak, holding for about a second before falling. The footer shows the loudest frequency and its level.
+
+A few things to know:
+
+- The display is tilted by +3 dB per octave around 1 kHz (lows drawn lower, highs higher), so a typical mix, which naturally rolls off towards the top, reads roughly level. The dB scale and the "loudest" readout are measured at 1 kHz without the tilt.
+- It analyses 2048 samples (about 46 ms), so each FFT bin is about 21 Hz wide. That's fine above 200 Hz, but a single bass note shows as a hump rather than a sharp line.
+- While it's open it owns the keyboard. Anything your code prints in the meantime is held and shown once it closes; `draw_*` displays are skipped.
+- Unlike `spectrum()`, which is per generator, `freqview()` with no argument can see the final mix.
 
 ### row= — Multi-Row Stacked Display
 

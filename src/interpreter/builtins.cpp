@@ -1,6 +1,7 @@
 #include <audio_action_queue.h>
 #include <audioutils.h>
 #include <display_queue.h>
+#include <freqview.h>
 #include <help.h>
 #include <midi_cmds.h>
 #include <mixer.h>
@@ -28,6 +29,7 @@
 
 namespace fs = std::filesystem;
 
+extern std::shared_ptr<object::Environment> global_env;
 extern std::unique_ptr<Mixer> global_mixr;
 extern Tsqueue<std::unique_ptr<AudioActionItem>> audio_queue;
 extern Tsqueue<ScheduledDisplayItem> display_queue;
@@ -1293,6 +1295,51 @@ std::unordered_map<std::string, std::shared_ptr<object::BuiltIn>> built_ins = {
          [](const std::vector<std::shared_ptr<object::Object>>& args)
              -> std::shared_ptr<object::Object> {
            return QueueChartDisplay(args, DisplayType::GRAPH, "draw_graph");
+         })},
+    {"freqview",
+     std::make_shared<object::BuiltIn>(
+         [](const std::vector<std::shared_ptr<object::Object>>& args)
+             -> std::shared_ptr<object::Object> {
+           // freqview() whole mix, freqview(gen) one generator,
+           // freqview(false) / freqview("off") closes. The REPL thread
+           // draws it full screen until Esc / q.
+           if (args.size() > 1)
+             return evaluator::NewError(
+                 "freqview takes 0 or 1 args: a sound generator, or false "
+                 "to close");
+           if (args.empty()) {
+             freqview::Open(Mixer::kMixSource, "mix");
+             return evaluator::NULLL;
+           }
+           if (auto sg =
+                   std::dynamic_pointer_cast<object::SoundGenerator>(args[0])) {
+             std::string name = "sg" + std::to_string(sg->soundgen_id_);
+             if (global_env) {
+               auto by_id = global_env->GetSoundGeneratorsById();
+               auto it = by_id.find(sg->soundgen_id_);
+               if (it != by_id.end()) name = it->second;
+             }
+             freqview::Open(sg->soundgen_id_, name);
+             return evaluator::NULLL;
+           }
+           if (auto str = std::dynamic_pointer_cast<object::String>(args[0])) {
+             if (str->value_ == "off") {
+               freqview::Close();
+               return evaluator::NULLL;
+             }
+             return evaluator::NewError(
+                 "freqview: unknown option \"%s\" (use \"off\")",
+                 str->value_.c_str());
+           }
+           if (args[0]->Type() == object::BOOLEAN_OBJ) {
+             if (evaluator::ObjectToNativeBool(args[0]))
+               freqview::Open(Mixer::kMixSource, "mix");
+             else
+               freqview::Close();
+             return evaluator::NULLL;
+           }
+           return evaluator::NewError(
+               "freqview: arg must be a sound generator, or false to close");
          })},
     {"funcz", std::make_shared<object::BuiltIn>(
                   [](const std::vector<std::shared_ptr<object::Object>>& args)

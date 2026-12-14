@@ -43,8 +43,8 @@ TEST(HelpTest, UnknownTopicSuggestsSimilarCommands) {
 
 TEST(HelpTest, HelpVizCoversAllDrawFunctions) {
   std::string out = build_help("viz");
-  for (const char* fn :
-       {"draw_bar(", "draw_plot(", "draw_array(", "draw_graph(", "log("}) {
+  for (const char* fn : {"draw_bar(", "draw_plot(", "draw_array(",
+                         "draw_graph(", "freqview(", "log("}) {
     EXPECT_NE(out.find(fn), std::string::npos) << fn;
   }
   EXPECT_EQ(build_help("visual"), out);

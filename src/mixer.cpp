@@ -1462,19 +1462,21 @@ void Mixer::PrintMidiMappings() {
   }
 }
 
-std::vector<StereoVal> Mixer::SnapshotVals(int sg_num) {
-  if (sg_num < 0 || sg_num >= MAX_NUM_SOUND_GENERATORS) return {};
+std::vector<StereoVal> Mixer::SnapshotVals(int src, size_t n) {
+  if (src < 0 || src > kMixSource) return {};
+  n = std::min(n, kViewFftSize);
 
   std::lock_guard<std::mutex> lock(snapshot_caller_mutex_);
   snapshot_ready_.store(false, std::memory_order_relaxed);
-  snapshot_request_sg_.store(sg_num, std::memory_order_release);
+  snapshot_len_.store(n, std::memory_order_relaxed);
+  snapshot_request_sg_.store(src, std::memory_order_release);
 
   auto deadline =
       std::chrono::steady_clock::now() + std::chrono::milliseconds(200);
   while (!snapshot_ready_.load(std::memory_order_acquire)) {
     if (std::chrono::steady_clock::now() > deadline) {
       // Cancel, unless the audio thread already picked the request up.
-      int expected = sg_num;
+      int expected = src;
       if (snapshot_request_sg_.compare_exchange_strong(expected, -1)) {
         return {};  // audio isn't running
       }
@@ -1482,11 +1484,11 @@ std::vector<StereoVal> Mixer::SnapshotVals(int sg_num) {
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
-  return std::vector<StereoVal>(snapshot_.begin(), snapshot_.end());
+  return std::vector<StereoVal>(snapshot_.begin(), snapshot_.begin() + n);
 }
 
-std::vector<double> Mixer::Spectrum(int sg_num) {
-  auto samples = SnapshotVals(sg_num);
+std::vector<double> Mixer::Spectrum(int src, size_t fft_size) {
+  auto samples = SnapshotVals(src, fft_size);
   if (samples.empty()) return {};
 
   const size_t N = samples.size();

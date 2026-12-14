@@ -483,6 +483,10 @@ static std::string help_viz() {
   ss << ANSI_COLOR_WHITE << "  draw_graph(arr, height, width, \"label\", at=, row=)\n"
      << COOL_COLOR_ORANGE << "      Same as draw_array, but a line through the values instead of bars -\n"
      << "      looks like the waveform. Drawn with braille dots for a finer line.\n";
+  ss << ANSI_COLOR_WHITE << "  freqview(), freqview(gen), freqview(false)\n"
+     << COOL_COLOR_ORANGE << "      Full-screen live spectrum of the whole mix, or one generator.\n"
+     << "      80 columns, 30 Hz-16 kHz on a log scale, with peak markers.\n"
+     << "      Esc or q closes it and puts the REPL back as it was.\n";
   ss << ANSI_COLOR_WHITE << "  log(val, ...)\n"
      << COOL_COLOR_ORANGE << "      Text at the end of the status bar, updated in place (log() clears).\n\n";
 
@@ -524,6 +528,7 @@ static std::string help_fmsynth() {
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
   ss << ANSI_COLOR_WHITE << "  let dx = fmsynth()            " << COOL_COLOR_ORANGE << "- Create 4-op FM synth\n";
   ss << ANSI_COLOR_WHITE << "  set dx:algo 0                 " << COOL_COLOR_ORANGE << "- Algorithm 0-7 (see algoz() for diagram)\n";
+  ss << ANSI_COLOR_WHITE << "  rand(dx)                      " << COOL_COLOR_ORANGE << "- Random patch: pluck/keys/pad/bass/bell, built by FM rules\n";
   ss << ANSI_COLOR_WHITE << "  set dx:porta 0.01             " << COOL_COLOR_ORANGE << "- Portamento rate (0=off)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:pitchrange 2           " << COOL_COLOR_ORANGE << "- Pitch bend range (semitones)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:legato 1               " << COOL_COLOR_ORANGE << "- Legato mode\n";
@@ -535,7 +540,7 @@ static std::string help_fmsynth() {
   ss << ANSI_COLOR_WHITE << "  set dx:oNdet 0.0              " << COOL_COLOR_ORANGE << "- Fine detune (cents)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:oNsus 0.7              " << COOL_COLOR_ORANGE << "- Sustain level (0.0-1.0)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:opNfreq 440            " << COOL_COLOR_ORANGE << "- Override: fixed freq instead of ratio\n";
-  ss << ANSI_COLOR_WHITE << "  set dx:opNfb 0.0              " << COOL_COLOR_ORANGE << "- Self-feedback (0.0-1.0)\n";
+  ss << ANSI_COLOR_WHITE << "  set dx:op4fb 0               " << COOL_COLOR_ORANGE << "- Op4 self-feedback (0-70; op1-3 fb disabled)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:opNout 1.0             " << COOL_COLOR_ORANGE << "- Output level (0.0-1.0)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:eNatt 5                " << COOL_COLOR_ORANGE << "- Attack  (ms)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:eNdec 200              " << COOL_COLOR_ORANGE << "- Decay   (ms)\n";
@@ -545,7 +550,8 @@ static std::string help_fmsynth() {
   ss << ANSI_COLOR_WHITE << "  set dx:l1_wav 0               " << COOL_COLOR_ORANGE << "- Waveform: 0=sine 1=tri 2=saw 3=sq\n";
   ss << ANSI_COLOR_WHITE << "  set dx:l1_rate 2.0            " << COOL_COLOR_ORANGE << "- Rate (Hz)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:l1_int 0.5             " << COOL_COLOR_ORANGE << "- Depth (0.0-1.0)\n";
-  ss << ANSI_COLOR_WHITE << "  set dx:l1_dest1 1             " << COOL_COLOR_ORANGE << "- Route to op1 (1=on); dest2-4 for other ops\n\n";
+  ss << ANSI_COLOR_WHITE << "  set dx:l1_dest1 1             " << COOL_COLOR_ORANGE << "- Route to op1: 0=off 1=amp (tremolo) 2=vibrato; dest2-4 other ops\n";
+  ss << ANSI_COLOR_WHITE << "                                " << COOL_COLOR_ORANGE << "  vibrato depth = l1_int x 2 semitones; set it on all ops to stay in tune\n\n";
   ss << ANSI_COLOR_RESET;
   return ss.str();
 }
@@ -819,7 +825,7 @@ static std::string help_overview() {
   ss << ANSI_COLOR_WHITE << "  help midi         " << COOL_COLOR_ORANGE << "- MIDI: init, assign, record, quantize, CC map, conversion\n";
   ss << ANSI_COLOR_WHITE << "  help mixer        " << COOL_COLOR_ORANGE << "- routing, xfader, scheduling, global sends\n";
   ss << ANSI_COLOR_WHITE << "  help phasor       " << COOL_COLOR_ORANGE << "- phasor signals, factory functions\n";
-  ss << ANSI_COLOR_WHITE << "  help viz          " << COOL_COLOR_ORANGE << "- draw_bar, draw_plot, draw_array, draw_graph, log\n\n";
+  ss << ANSI_COLOR_WHITE << "  help viz          " << COOL_COLOR_ORANGE << "- draw_bar, draw_plot, draw_array, draw_graph, freqview, log\n\n";
 
   ss << COOL_COLOR_GREEN << "Quick Start:\n";
   ss << ANSI_COLOR_WHITE << "  let d = drumsynth();          " << COOL_COLOR_ORANGE << "// drum machine\n";

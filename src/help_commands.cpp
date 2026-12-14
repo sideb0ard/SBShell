@@ -84,7 +84,11 @@ static const std::vector<CommandHelp> kCommands = {
      "rand(1)    float 0..1\n"
      "rand(n)    whole number 0..n-1\n"
      "rand(arr)  random element of arr\n"
-     "rand(gen)  randomizes the generator's sound",
+     "rand(gen)  randomizes the generator's sound. On an fmsynth the patch\n"
+     "           follows FM rules: a pluck, keys, pad, bass or bell type;\n"
+     "           op1 plays the note; modulators are never slower than op1\n"
+     "           (attack, decay, release) and always loud enough to hear.\n"
+     "           info(dx) shows which type it picked.",
      "note_on(dx, rand(notes));"},
     {"rand_array", "Random", "rand_array(length, low, high)",
      "Array of random whole numbers from low to high (inclusive).", "", "rand_array(16, 48, 60)"},
@@ -338,6 +342,14 @@ static const std::vector<CommandHelp> kCommands = {
      "Same arguments as draw_array. Drawn with braille dots, so the line is 4x finer\n"
      "than a text row and 2x finer than a column.",
      "draw_graph(wav, 6, 64, \"sine\", row=1);"},
+    {"freqview", "Utility", "freqview(gen)",
+     "Full-screen live spectrum analyser: the whole mix, or one sound generator.",
+     "No arg = the whole mix (after FX and master volume). gen = just that generator.\n"
+     "Takes over the terminal (alternate screen) and redraws ~25 times a second:\n"
+     "80 columns, 30 Hz-16 kHz on a log scale, with falling peak markers.\n"
+     "Esc or q closes it; freqview(false) closes it from code. Output printed\n"
+     "while it's open shows once it closes. Meant for the studio, not live sets.",
+     "freqview();\nfreqview(dx);"},
 };
 // clang-format on
 

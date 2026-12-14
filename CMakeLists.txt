@@ -394,6 +394,8 @@ if(BUILD_TESTS)
   add_sbsh_test(resonator_test tests/resonator_test.cpp)
   add_sbsh_test(graph_render_test tests/graph_render_test.cpp)
   add_sbsh_test(sbfft_test tests/sbfft_test.cpp)
+  add_sbsh_test(freqview_test tests/freqview_test.cpp)
+  add_sbsh_test(fm_randomizer_test tests/fm_randomizer_test.cpp)
 
   # Interpreter tests
   add_sbsh_test(lexer_test tests/lexer_test.cpp)

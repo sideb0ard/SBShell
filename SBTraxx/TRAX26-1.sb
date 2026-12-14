@@ -1,5 +1,6 @@
 let whl = NULL;
 let ravs = NULL;
+let discp = NULL;
 
 # ramp helpers (copied from phazor.sb so this file stands alone)
 let ramp2slope_factory = fn()
@@ -67,6 +68,8 @@ let init = fn()
   note_off(whl, 0);
   ravs = loop(loops/raveStabsCmonB.aiff);
   note_off(ravs, 0);
+  discp = loop(dloops2/dicsoc.wav);
+  vol discp 0;
 
   load_preset(mo, "4tet");
 
@@ -107,8 +110,44 @@ let RUNblah_comp = comp()
     if (cntr == 40) {
       p9 # "";
     }
+    if (cntr == 48) {
+      p1 # "";
+      p2 # "";
+    }
+    if (cntr == 65) {
+      p2 # bongblah_comp;
+    }
+    if (cntr == 69) {
+      #vol discp 1;
+      p15 # disccblah_comp;
+    }
+    if (cntr == 74) {
+      p9 # mooooblah_comp;
+    }
     log("CNTR:", cntr);
     cntr++;
+  }
+}
+
+let disccblah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
+    if (count % 4 == 0) {
+      set discp:stutter 1;
+    }
+    if (count % 8 == 7) {
+      set discp:reverse 1;
+    }
+    if (count % 7 == 2) {
+      set discp:slowdown 1;
+    }
+    if (count % 9 == 3) {
+      set discp:strobe 1;
+    }
   }
 }
 

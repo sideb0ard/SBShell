@@ -27,7 +27,7 @@ let init = fn()
 
   add_fx(dx, "sidechain", bd);
 
-  p99 # PLAYblah_comp;
+  #p99 # PLAYblah_comp;
 }
 
 let PLAYblah_comp = comp()
