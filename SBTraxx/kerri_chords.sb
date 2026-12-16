@@ -20,6 +20,8 @@ let kc_gsh_dsh = [kerri_min7(68), kerri_min7(63)];
 #   Dsharp(11) > Bminor open
 let kc_dsh_ext = [kerri_min7_11(63), kerri_min_open(63)];
 
+let dx4 = NULL;
+
 let droop = NULL;
 let band = NULL;
 let init = fn()
@@ -29,7 +31,7 @@ let init = fn()
   #load_preset(dx, "simplePiano");
   # load_drum_part(sbdrum, "TUMPR", "bd");
   # load_drum_part(sbdrum, "TUMPR", "cp");
-  load_preset(sbdrum, "KEERIC");
+  load_preset(sbdrum, "SNRK");
   droop = loop(dloops2/droopzfixd.aif);
   set droop:pitch 2;
   note_off(droop, 0);
@@ -38,8 +40,11 @@ let init = fn()
   note_off(band, 0);
   add_fx(dx, "sidechain", sbdrum, "bd");
   set sbdrum:cp_vol 0.1;
+  dx4 = fm();
+  load_preset(dx, "CLUBBb");
+  load_preset(dx4, "SMMNAENZ");
 
-  p99 # PLAYblah_comp;
+  #p99 # PLAYblah_comp;
 }
 let PLAYblah_comp = comp()
 {
@@ -70,9 +75,10 @@ let PLAYblah_comp = comp()
     }
     if (cntr == 20) {
       p1 # kik2cblah_comp;
+      p19 # cBASShrrblah_comp;
     }
 
-    print("CNTR:", cntr);
+    #print("CNTR:", cntr);
     cntr++;
   }
 }
@@ -151,6 +157,48 @@ let chrrblah_comp = comp()
     mcntr++;
   }
 }
+let cBASShrrblah_comp = comp()
+{
+  setup()
+  {
+    let notez = [37, 39, 42, 44, 39, 41];
+    let nx = 0;
+    let nxmax = 2;
+    let mcntr = 0;
+    let bas1 = [1, 0, 0, 0,  0, 0, 1, 0,  0, 0, 1, 0,  1, 0, 1, 0];
+    let bas2 = [1, 0, 0, 1,  1, 0, 1, 0,  0, 0, 1, 0,  1, 0, 1, 0];
+  }
+  run()
+  {
+    let bas = bas1;
+    if (count % 4 == 0) {
+      bas = bas2;
+    }
+    if (mcntr % 2 == 0) {
+      let chrd = down(kerri_min7(notez[nx]), 12);
+      nx = incr(nx, 0, nxmax);
+      for (let i = 0; i < 16; i++) {
+        if (bas[i] == 1) {
+          let note = chrd[0];
+          if (i > 7) {
+            if (i < 12) {
+              note = chrd[1];
+            } else {
+              note = chrd[1];
+            }
+          }
+          note_on_at(dx4, note, i * pp, dur = 350);
+        }
+      }
+    }
+    if (mcntr % 4 == 3) {
+      nxmax = incr(nxmax, 2, len(notez));
+    }
+    mcntr++;
+
+  }
+}
+
 
 let kikcblah_comp = comp()
 {

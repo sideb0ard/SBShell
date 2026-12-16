@@ -250,6 +250,7 @@ std::string Mixer::StatusMixr() {
   if (global_env) {
     center80("xfader " + xfader_.Status(global_env->GetSoundGeneratorsById()));
   }
+  center80(master_comp_.Status());
 
   ss << ANSI_COLOR_WHITE;
   return ss.str();
@@ -826,7 +827,8 @@ void Mixer::ProcessActionMessage(std::unique_ptr<AudioActionItem> action) {
   } else if (action->type == AudioAction::ADD_BUFFER) {
     if (IsValidSoundgenNum(action->soundgen_num)) {
       auto &sg = sound_generators_[action->soundgen_num];
-      if (sg && (sg->type == LOOPER_TYPE || sg->type == WAVSYNTH_TYPE)) {
+      if (sg && (sg->type == LOOPER_TYPE || sg->type == WAVSYNTH_TYPE ||
+                 sg->type == CLOUD_TYPE)) {
         sg->AddBuffer(std::move(action->fb));
       }
     }
@@ -925,7 +927,15 @@ void Mixer::ProcessActionMessage(std::unique_ptr<AudioActionItem> action) {
                       " - not a number: " + action->param_val);
       return;
     }
-    if (action->mixer_fx_id != -1) {
+    if (action->param_name.rfind("comp:", 0) == 0) {
+      std::string param = action->param_name.substr(5);
+      if (!master_comp_.SetParam(param, param_val))
+        repl_queue.push("set mixer:comp:" + param +
+                        " - unknown param or out "
+                        "of range (on, threshold -60..0, ratio 1..20, attack "
+                        "0.1..100, release 10..2000, knee 0..24, makeup "
+                        "0..24, mix 0..1)");
+    } else if (action->mixer_fx_id != -1) {
       fx_[action->mixer_fx_id]->SetParam(action->param_name, param_val);
     } else if (action->is_xfader) {
       xfader_.Set(action->param_name, param_val);
@@ -995,7 +1005,11 @@ void Mixer::ProcessActionMessage(std::unique_ptr<AudioActionItem> action) {
         sg->SetVolume(param_val);
       else if (action->param_name == "pan")
         sg->SetPan(param_val);
-      else {
+      else if (action->buf_id != -1) {
+        // set x:buf[N]:param — per-buffer params (looper, cloud)
+        if (sg->type == LOOPER_TYPE || sg->type == CLOUD_TYPE)
+          sg->SetSubParam(action->buf_id, action->param_name, param_val);
+      } else {
         // first check if we're setting an FX param
         if (action->fx_id != -1) {
           int fx_num = action->fx_id;
@@ -1038,7 +1052,16 @@ void Mixer::ProcessActionMessage(std::unique_ptr<AudioActionItem> action) {
         action->args[0], action->preset_name, action->part_name,
         action->type == AudioAction::SAVE_DRUM_PART);
   } else if (action->type == AudioAction::RAND) {
-    sound_generators_[action->mixer_soundgen_idx]->Randomize();
+    auto *sg = sound_generators_[action->mixer_soundgen_idx].get();
+    if (!sg) {
+      // generator was removed before the action ran
+    } else if (action->part_name.empty()) {
+      sg->Randomize();
+    } else if (auto *drums = dynamic_cast<SBAudio::DrumSynth *>(sg)) {
+      drums->RandomizePart(action->part_name);
+    } else {
+      repl_queue.push("rand(gen, part) only works on the drum synth\n");
+    }
   } else if (action->type == AudioAction::PREVIEW) {
     PreviewAudio(std::move(action));
   }

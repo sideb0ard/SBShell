@@ -111,6 +111,7 @@ static std::string help_generators() {
   ss << ANSI_COLOR_WHITE << "  subsynth()             " << COOL_COLOR_ORANGE << "- Subtractive synth\n";
   ss << ANSI_COLOR_WHITE << "  wavsynth()             " << COOL_COLOR_ORANGE << "- Wavetable/sample synth (8-voice poly)\n";
   ss << ANSI_COLOR_WHITE << "  loop(file)             " << COOL_COLOR_ORANGE << "- Granular looper\n";
+  ss << ANSI_COLOR_WHITE << "  cloud(file)            " << COOL_COLOR_ORANGE << "- Playable grain cloud (notes pick grain pitches)\n";
   ss << ANSI_COLOR_WHITE << "  sample(path)           " << COOL_COLOR_ORANGE << "- One-shot sample player\n";
   ss << ANSI_COLOR_WHITE << "  imagesounder(file)     " << COOL_COLOR_ORANGE << "- Image-as-spectrogram synthesizer\n\n";
   ss << COOL_COLOR_GREEN << "  Common to all generators:\n";
@@ -128,6 +129,7 @@ static std::string help_generators() {
   ss << ANSI_COLOR_WHITE << "  help drumsynth    " << COOL_COLOR_ORANGE << "- drum voices in depth\n";
   ss << ANSI_COLOR_WHITE << "  help wavsynth     " << COOL_COLOR_ORANGE << "- wavetable/sample synth\n";
   ss << ANSI_COLOR_WHITE << "  help looper           " << COOL_COLOR_ORANGE << "- granular looper\n";
+  ss << ANSI_COLOR_WHITE << "  help cloud            " << COOL_COLOR_ORANGE << "- playable grain cloud\n";
   ss << ANSI_COLOR_WHITE << "  help imagesounder     " << COOL_COLOR_ORANGE << "- image-as-spectrogram synth\n";
   ss << ANSI_COLOR_WHITE << "  help fx               " << COOL_COLOR_ORANGE << "- all effects\n\n";
   ss << ANSI_COLOR_RESET;
@@ -204,6 +206,8 @@ static std::string help_drums() {
   ss << ANSI_COLOR_WHITE << "  list_presets(d, \"bd\")            " << COOL_COLOR_ORANGE << "- List presets for one voice\n";
   ss << ANSI_COLOR_WHITE << "  save_drum_part(d, \"MY\", \"bd\")    " << COOL_COLOR_ORANGE << "- Save one voice to preset\n";
   ss << ANSI_COLOR_WHITE << "  load_drum_part(d, \"TR808\", \"bd\") " << COOL_COLOR_ORANGE << "- Load one voice from preset\n";
+  ss << ANSI_COLOR_WHITE << "  rand(d)                          " << COOL_COLOR_ORANGE << "- Random kit (keeps vol/pan/delay)\n";
+  ss << ANSI_COLOR_WHITE << "  rand(d, \"sd\")                    " << COOL_COLOR_ORANGE << "- Re-roll one voice only\n";
   ss << ANSI_COLOR_WHITE << "  add_fx(d, \"sidechain\", d, \"bd\")  " << COOL_COLOR_ORANGE << "- Sidechain from specific voice\n\n";
   ss << ANSI_COLOR_WHITE << "  Voices (MIDI note): bd=0 sd=1 cp=2 hh=3 oh=4 fm1=5 fm2=6 fm3=7 lz=8\n\n";
 
@@ -236,6 +240,10 @@ static std::string help_drums() {
   ss << ANSI_COLOR_WHITE << "  set d:hh_hif 7000             " << COOL_COLOR_ORANGE << "- HPF cutoff (Hz)\n\n";
 
   ss << COOL_COLOR_GREEN << "  Clap (four-voice, TR-808 style):\n";
+  ss << ANSI_COLOR_WHITE << "  set d:cp_tone 1200             " << COOL_COLOR_ORANGE << "- Band-pass centre (Hz): the clap's colour, all voices\n";
+  ss << ANSI_COLOR_WHITE << "  set d:cp_fq 5                  " << COOL_COLOR_ORANGE << "- Band-pass Q 1-10: low = wide/splashy, high = narrow/boxy\n";
+  ss << ANSI_COLOR_WHITE << "  set d:cp_lfo_rate 4            " << COOL_COLOR_ORANGE << "- Level flutter rate (Hz), all voices\n";
+  ss << ANSI_COLOR_WHITE << "  set d:cp_vol 0.75              " << COOL_COLOR_ORANGE << "- Clap volume, all four voices incl. the tail\n";
   ss << ANSI_COLOR_WHITE << "  set d:cp_v2_delay 12          " << COOL_COLOR_ORANGE << "- Voice 2 delay (ms)\n";
   ss << ANSI_COLOR_WHITE << "  set d:cp_v2_vol 0.7           " << COOL_COLOR_ORANGE << "- Voice 2 volume\n";
   ss << ANSI_COLOR_WHITE << "  set d:cp_v2_attack 15         " << COOL_COLOR_ORANGE << "- Voice 2 attack (ms)\n";
@@ -343,6 +351,20 @@ static std::string help_mixer() {
   ss << COOL_COLOR_ORANGE << "  sched(0, 0.0, 1.0, pp*32, \"global_reverb %\") // fade in\n";
   ss << COOL_COLOR_ORANGE << "  global_reverb_fb(0.6)                        // bloom\n";
   ss << COOL_COLOR_ORANGE << "  sched(pp*32, 1.0, 0.0, pp*32, \"global_reverb %\") // fade out\n\n";
+
+  ss << COOL_COLOR_GREEN << "MASTER COMPRESSOR\n"
+     << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
+  ss << ANSI_COLOR_WHITE << "  set mixer:comp:on 1          " << COOL_COLOR_ORANGE << "- On/off (off by default; switches without a click)\n";
+  ss << ANSI_COLOR_WHITE << "  set mixer:comp:threshold -12 " << COOL_COLOR_ORANGE << "- dB where it starts working (-60 to 0)\n";
+  ss << ANSI_COLOR_WHITE << "  set mixer:comp:ratio 2       " << COOL_COLOR_ORANGE << "- 1-20 (2-4 = glue, 10+ = squash)\n";
+  ss << ANSI_COLOR_WHITE << "  set mixer:comp:attack 10     " << COOL_COLOR_ORANGE << "- ms (0.1-100; longer lets drum hits through)\n";
+  ss << ANSI_COLOR_WHITE << "  set mixer:comp:release 150   " << COOL_COLOR_ORANGE << "- ms (10-2000)\n";
+  ss << ANSI_COLOR_WHITE << "  set mixer:comp:knee 6        " << COOL_COLOR_ORANGE << "- dB of soft knee (0-24; 0 = hard)\n";
+  ss << ANSI_COLOR_WHITE << "  set mixer:comp:makeup 3      " << COOL_COLOR_ORANGE << "- dB of gain after compressing (0-24)\n";
+  ss << ANSI_COLOR_WHITE << "  set mixer:comp:mix 1         " << COOL_COLOR_ORANGE << "- Dry/wet, 0-1 (below 1 = parallel compression)\n";
+  ss << COOL_COLOR_ORANGE << "  // On the final mix after the send FX, before master volume. Stereo-\n";
+  ss << COOL_COLOR_ORANGE << "  // linked: the louder side sets the gain for both. ps shows the live\n";
+  ss << COOL_COLOR_ORANGE << "  // gain reduction (GR). mixer:compressor:<param> works too.\n\n";
 
   ss << COOL_COLOR_GREEN << "FILTERS / EQ\n"
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
@@ -820,6 +842,7 @@ static std::string help_overview() {
   ss << ANSI_COLOR_WHITE << "  help drumsynth    " << COOL_COLOR_ORANGE << "- drumsynth: kick, snare, hi-hat, clap advanced params\n";
   ss << ANSI_COLOR_WHITE << "  help wavsynth     " << COOL_COLOR_ORANGE << "- wavetable/sample synth params\n";
   ss << ANSI_COLOR_WHITE << "  help looper       " << COOL_COLOR_ORANGE << "- granular looper: grains, FX, multi-buffer, shhh, xfader\n";
+  ss << ANSI_COLOR_WHITE << "  help cloud        " << COOL_COLOR_ORANGE << "- grain cloud: playhead, note-pitched grains, sync, position LFO\n";
   ss << ANSI_COLOR_WHITE << "  help fx           " << COOL_COLOR_ORANGE << "- distort lofi reverb diffuser delay moddelay\n";
   ss << ANSI_COLOR_WHITE << "                      " << COOL_COLOR_ORANGE << "  transverb compressor sculptor gran djeq resonator\n";
   ss << ANSI_COLOR_WHITE << "  help midi         " << COOL_COLOR_ORANGE << "- MIDI: init, assign, record, quantize, CC map, conversion\n";
@@ -846,6 +869,57 @@ static std::string help_overview() {
   ss << ANSI_COLOR_WHITE << "  p10 # comp_name;   " << COOL_COLOR_ORANGE << "- Assign computation to process\n";
   ss << ANSI_COLOR_WHITE << "  monitor(\"file.sb\")  " << COOL_COLOR_ORANGE << "- Live-reload script\n\n";
 
+  ss << ANSI_COLOR_RESET;
+  return ss.str();
+}
+
+static std::string help_cloud() {
+  std::stringstream ss;
+  ss << COOL_COLOR_GREEN << "\nGRAIN CLOUD\n"
+     << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
+  ss << "A playable granular instrument. Grains fire from a playhead in the\n"
+     << "sample; each new grain takes the next pitch from the held notes.\n"
+     << "Dense overlapping grains = chord/pad. Sparse short grains = arpeggio.\n"
+     << "Long grains = layered sampler. Silent until notes play (or drone 1).\n\n";
+  ss << COOL_COLOR_GREEN << "  Create & play\n";
+  ss << ANSI_COLOR_WHITE << "  let c = cloud(drones/deepdrone.aiff) " << COOL_COLOR_ORANGE << "- Load sample\n";
+  ss << ANSI_COLOR_WHITE << "  note_on(c, [60, 63, 67], dur=4000) " << COOL_COLOR_ORANGE << "- Notes set grain pitches\n\n";
+  ss << COOL_COLOR_GREEN << "  Playhead\n";
+  ss << ANSI_COLOR_WHITE << "  set c:pos 35             " << COOL_COLOR_ORANGE << "- Playhead position, 0-100% of sample\n";
+  ss << ANSI_COLOR_WHITE << "  set c:scan 0             " << COOL_COLOR_ORANGE << "- Playhead drift: 1=real-time, 0.1=slow, -1=backwards\n";
+  ss << ANSI_COLOR_WHITE << "  set c:spray 0            " << COOL_COLOR_ORANGE << "- Random start offset, ms\n\n";
+  ss << COOL_COLOR_GREEN << "  Grains\n";
+  ss << ANSI_COLOR_WHITE << "  set c:rate 20            " << COOL_COLOR_ORANGE << "- Grains per second (free mode)\n";
+  ss << ANSI_COLOR_WHITE << "  set c:sync 0             " << COOL_COLOR_ORANGE << "- Grains per bar on the tempo grid (16, 12, 8...); 0=free\n";
+  ss << ANSI_COLOR_WHITE << "  set c:grain_ms 100       " << COOL_COLOR_ORANGE << "- Grain length, ms (independent of rate)\n";
+  ss << ANSI_COLOR_WHITE << "  set c:grain_env 1        " << COOL_COLOR_ORANGE << "- Envelope: 0=Tukey 1=Hann (default)\n";
+  ss << ANSI_COLOR_WHITE << "  set c:grain_attack 0.5   " << COOL_COLOR_ORANGE << "- Envelope peak: 0.05=percussive, 0.5=symmetric\n";
+  ss << ANSI_COLOR_WHITE << "  set c:grain_ramp 0.2     " << COOL_COLOR_ORANGE << "- Tukey ramp fraction (0-0.5)\n";
+  ss << ANSI_COLOR_WHITE << "  set c:gain 1             " << COOL_COLOR_ORANGE << "- Sample gain; distortion 0-1 soft-clips grains\n\n";
+  ss << COOL_COLOR_GREEN << "  Pitch & notes\n";
+  ss << ANSI_COLOR_WHITE << "  set c:root 60            " << COOL_COLOR_ORANGE << "- MIDI note that plays the sample's own pitch\n";
+  ss << ANSI_COLOR_WHITE << "  set c:pitch 1            " << COOL_COLOR_ORANGE << "- Global ratio, -4..4; negative = grains play backwards\n";
+  ss << ANSI_COLOR_WHITE << "  set c:arp 0              " << COOL_COLOR_ORANGE << "- Note order: 0=as played 1=up 2=down 3=random\n";
+  ss << ANSI_COLOR_WHITE << "  set c:hold 1             " << COOL_COLOR_ORANGE << "- Latch notes after note off (hold 0 releases)\n";
+  ss << ANSI_COLOR_WHITE << "  set c:clear 1            " << COOL_COLOR_ORANGE << "- Release all notes\n";
+  ss << ANSI_COLOR_WHITE << "  set c:drone 1            " << COOL_COLOR_ORANGE << "- Play the root when no notes are held\n";
+  ss << ANSI_COLOR_WHITE << "  set c:attack 10          " << COOL_COLOR_ORANGE << "- Per-note attack, ms\n";
+  ss << ANSI_COLOR_WHITE << "  set c:release 300        " << COOL_COLOR_ORANGE << "- Per-note release, ms\n\n";
+  ss << COOL_COLOR_GREEN << "  Two samples (like SpaceCraft's two engines)\n";
+  ss << ANSI_COLOR_WHITE << "  add_buf(c, \"drones/airPal.aiff\") " << COOL_COLOR_ORANGE << "- Load a second sample (max 2)\n";
+  ss << ANSI_COLOR_WHITE << "  set c:xfade 0.5          " << COOL_COLOR_ORANGE << "- Blend: 0=buf[0] only, 1=buf[1] only\n";
+  ss << ANSI_COLOR_WHITE << "  set c:xmode 0            " << COOL_COLOR_ORANGE << "- 0=mix (grain from each) 1=scatter (each grain picks one)\n";
+  ss << ANSI_COLOR_WHITE << "  set c:buf[1]:pos 60      " << COOL_COLOR_ORANGE << "- Per-sample: pos scan tune gain distortion\n";
+  ss << ANSI_COLOR_WHITE << "  set c:buf[1]:tune -12    " << COOL_COLOR_ORANGE << "- Semitones (fractions = fine tune)\n";
+  ss << ANSI_COLOR_WHITE << "  set c:pos 30             " << COOL_COLOR_ORANGE << "- Without buf[N], applies to both samples\n\n";
+  ss << COOL_COLOR_GREEN << "  Position LFO (tempo-synced)\n";
+  ss << ANSI_COLOR_WHITE << "  set c:lfo_depth 10       " << COOL_COLOR_ORANGE << "- Max offset from playhead, % of sample (0=off)\n";
+  ss << ANSI_COLOR_WHITE << "  set c:lfo_rate 0.25      " << COOL_COLOR_ORANGE << "- Cycles per bar (0.25 = one sweep every 4 bars)\n";
+  ss << ANSI_COLOR_WHITE << "  set c:lfo_shape 0        " << COOL_COLOR_ORANGE << "- 0=sine 1=triangle 2=saw\n\n";
+  ss << COOL_COLOR_GREEN << "  Regions to try\n";
+  ss << ANSI_COLOR_WHITE << "  rate 80  grain_ms 200    " << COOL_COLOR_ORANGE << "- Smooth pad: held notes become a chord\n";
+  ss << ANSI_COLOR_WHITE << "  sync 16  grain_ms 60     " << COOL_COLOR_ORANGE << "- Arp: notes step on 16ths (add grain_attack 0.05)\n";
+  ss << ANSI_COLOR_WHITE << "  rate 2   grain_ms 2000   " << COOL_COLOR_ORANGE << "- Layering: long overlapping sample slices\n\n";
   ss << ANSI_COLOR_RESET;
   return ss.str();
 }
@@ -996,6 +1070,8 @@ std::string build_help(const std::string& topic) {
   if (topic == "looper"
    || topic == "loop"
    || topic == "granular")        return help_looper();
+  if (topic == "cloud"
+   || topic == "graincloud")      return help_cloud();
   if (topic == "imagesounder"
    || topic == "imgsounder"
    || topic == "img")             return help_imagesounder();

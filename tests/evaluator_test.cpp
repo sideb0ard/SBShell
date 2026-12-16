@@ -22,6 +22,7 @@
 #include "tsqueue.hpp"
 
 extern Tsqueue<std::unique_ptr<AudioActionItem>> audio_queue;
+extern Tsqueue<int> audio_reply_queue;
 
 namespace {
 
@@ -664,6 +665,38 @@ TEST_F(EvaluatorTest, SetWithNumberQueuesUpdate) {
   EXPECT_EQ(std::stod(vals[0]), 2.5);
 }
 
+// set mixer:comp:<param> (comp is a language keyword) and the long form
+// mixer:compressor:<param> both reach the mixer as "comp:<param>".
+TEST_F(EvaluatorTest, SetMixerCompQueuesMasterCompParam) {
+  auto queued = [](const std::string &input) {
+    while (audio_queue.try_pop()) {
+    }
+    auto lex = std::make_unique<lexer::Lexer>(input);
+    auto parsley = std::make_unique<parser::Parser>(std::move(lex));
+    auto program = parsley->ParseProgram();
+    evaluator::Eval(program, std::make_shared<object::Environment>());
+    std::vector<std::pair<std::string, std::string>> out;
+    while (auto action = audio_queue.try_pop()) {
+      out.emplace_back(action.value()->param_name, action.value()->param_val);
+    }
+    return out;
+  };
+
+  auto a = queued("set mixer:comp:threshold -12;");
+  ASSERT_EQ(a.size(), 1u);
+  EXPECT_EQ(a[0].first, "comp:threshold");
+  EXPECT_EQ(std::stod(a[0].second), -12);
+
+  auto b = queued("set mixer:compressor:ratio 4;");
+  ASSERT_EQ(b.size(), 1u);
+  EXPECT_EQ(b[0].first, "comp:ratio");
+
+  // Other mixer params are unchanged
+  auto c = queued("set mixer:delay:fb 40;");
+  ASSERT_EQ(c.size(), 1u);
+  EXPECT_EQ(c[0].first, "fb");
+}
+
 // Regression: an out-of-range index gives null, which used to be sent to
 // the audio thread as "null" and crash it (std::stod threw mid-queue).
 TEST_F(EvaluatorTest, SetWithNullValueIsSkipped) {
@@ -809,6 +842,48 @@ TEST_F(EvaluatorTest, ProcessWithoutHashSuggestsFix) {
   // Valid forms print no error.
   EXPECT_EQ(ParseOutput("p1 # my_comp;").find("Error"), std::string::npos);
   EXPECT_EQ(ParseOutput("p1 $ \"bd*4\";").find("Error"), std::string::npos);
+}
+
+TEST_F(EvaluatorTest, CloudCreatesGrainCloudGenerator) {
+  while (audio_queue.try_pop()) {
+  }
+  audio_reply_queue.push(7);  // stand in for the mixer's ADD reply
+  auto lex = std::make_unique<lexer::Lexer>(
+      "let c = cloud(drones/no_such_file.aiff);");
+  auto parsley = std::make_unique<parser::Parser>(std::move(lex));
+  auto program = parsley->ParseProgram();
+  auto env = std::make_shared<object::Environment>();
+  evaluator::Eval(program, env);
+
+  auto action = audio_queue.try_pop();
+  ASSERT_TRUE(action.has_value());
+  EXPECT_EQ(action.value()->type, AudioAction::ADD);
+  EXPECT_EQ(action.value()->soundgenerator_type, CLOUD_TYPE);
+  EXPECT_EQ(action.value()->filepath, "drones/no_such_file.aiff");
+  ASSERT_NE(action.value()->sg, nullptr);
+  EXPECT_EQ(action.value()->sg->type, CLOUD_TYPE);
+
+  auto c = env->Get("c");
+  ASSERT_NE(c, nullptr);
+  EXPECT_STREQ(c->Type().c_str(), object::CLOUD_OBJ);
+  EXPECT_TRUE(object::IsSoundGenerator(c->Type()));
+}
+
+TEST_F(EvaluatorTest, SetBufParamUsesBufIdNotFxSlot) {
+  while (audio_queue.try_pop()) {
+  }
+  auto lex = std::make_unique<lexer::Lexer>("set dx:buf[1]:pos 40;");
+  auto parsley = std::make_unique<parser::Parser>(std::move(lex));
+  auto program = parsley->ParseProgram();
+  auto env = std::make_shared<object::Environment>();
+  env->Set("dx", std::make_shared<FakeSoundGen>(0));
+  evaluator::Eval(program, env);
+
+  auto action = audio_queue.try_pop();
+  ASSERT_TRUE(action.has_value());
+  EXPECT_EQ(action.value()->buf_id, 1);
+  EXPECT_EQ(action.value()->fx_id, -1);
+  EXPECT_EQ(action.value()->param_name, "pos");
 }
 
 }  // namespace

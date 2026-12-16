@@ -1,6 +1,7 @@
 #include <audio_action_queue.h>
 #include <audioutils.h>
 #include <display_queue.h>
+#include <drum_randomizer.h>
 #include <freqview.h>
 #include <help.h>
 #include <midi_cmds.h>
@@ -2605,6 +2606,17 @@ std::unordered_map<std::string, std::shared_ptr<object::BuiltIn>> built_ins = {
            if (soundgen) {
              auto action = std::make_unique<AudioActionItem>(AudioAction::RAND);
              action->mixer_soundgen_idx = soundgen->soundgen_id_;
+             // rand(drums, "sd") — re-roll one drum part only
+             if (args.size() >= 2) {
+               auto part = std::dynamic_pointer_cast<object::String>(args[1]);
+               if (!part || !drum_randomizer::IsPart(part->value_)) {
+                 return evaluator::NewError(
+                     "rand(drums, part): part must be one of \"bd\", \"sd\", "
+                     "\"hh\", \"oh\", \"cp\", \"fm1\", \"fm2\", \"fm3\", "
+                     "\"lz\"");
+               }
+               action->part_name = part->value_;
+             }
              audio_queue.push(std::move(action));
              return evaluator::NULLL;
            }

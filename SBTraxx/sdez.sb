@@ -5,6 +5,7 @@ let backz = NULL;
 # add_fx(backz, sculptor);
 
 let rocka = NULL;
+let dx4 = NULL;
 
 let init = fn()
 {
@@ -24,6 +25,8 @@ let init = fn()
 
   set sbdrum:cp_tone 600;
   load_preset(dx3, "gentlepipe");
+  dx4 = fm();
+  load_preset(dx4, "WIRRRPL");
 
   add_fx(dx, "sidechain", bd);
 
@@ -43,7 +46,7 @@ let PLAYblah_comp = comp()
       p2 # mfblah_comp;
     }
     if (cntr == 4) {
-      p11 < osc 4 "10 95" "set dx:op2out %";
+      p11 < osc 4 "10 75" "set dx:op2out %";
       p12 < osc 7 "3 95" "set dx3:e2att %";
       p13 # dxblah_comp;
     }
@@ -74,12 +77,22 @@ let PLAYblah_comp = comp()
       p13 # "";
       p2 # "";
     }
-    if (cntr == 44) {
+    if (cntr == 41) {
       p2 # mfblah_comp;
       p14 # dkickblah_comp;
       p13 # dxblah_comp;
     }
-    if (cntr == 44) {
+    if (cntr == 42) {
+      p1 # granblah_comp;
+      p20 # BASblah_comp;
+    }
+    if (cntr == 46) {
+      p1 # "";
+    }
+    if (cntr == 60) {
+      p2 # "";
+      p14 # "";
+      p15 # "";
     }
     log("CNTR:", cntr);
     cntr++;
@@ -582,5 +595,50 @@ let dbX3dbdbbdblah_comp = comp()
     }
 
     curtime = curtime + 3840;
+  }
+}
+
+let BASblah_comp = comp()
+{
+  setup()
+  {
+    let F = down([65, 69, 72], 36);
+    let B = down([71, 74, 77], 36);
+    let D = down([74, 77, 81], 36);
+
+    let bas1 =  [1, 0, 0, 1,  0, 0, 0, 0,  0, 0, 1, 0,  0, 0, 1, 0];
+    let bas2 =  [0, 0, 0, 0,  0, 0, 1, 0,  0, 1, 0, 0,  0, 0, 0, 0];
+    let bas3 =  [1, 0, 0, 1,  0, 1, 0, 0,  0, 0, 0, 0,  1, 0, 0, 0];
+
+  }
+  run()
+  {
+    let chrd = F;
+    if (count % 4 ==2) {
+      chrd = B;
+    }
+    if (count % 4 ==3) {
+      chrd = D;
+    }
+    let bas = bas1;
+    if (count % 3 == 1) {
+      bas = bas2;
+    }
+    if (count % 5 == 4) {
+      bas = bas3;
+    }
+    for (let i = 0; i < 16; i++) {
+      if (bas[i] == 1) {
+        let note = chrd[0];
+        if (i > 7) {
+          if (i < 12) {
+            note = chrd[1];
+          } else {
+            note = chrd[1];
+          }
+        }
+        note_on_at(dx4, note, i * pp, dur = 250);
+      }
+    }
   }
 }

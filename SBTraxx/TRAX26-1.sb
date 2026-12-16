@@ -1,6 +1,6 @@
 let whl = NULL;
 let ravs = NULL;
-let discp = NULL;
+let newj = NULL;
 
 # ramp helpers (copied from phazor.sb so this file stands alone)
 let ramp2slope_factory = fn()
@@ -68,8 +68,9 @@ let init = fn()
   note_off(whl, 0);
   ravs = loop(loops/raveStabsCmonB.aiff);
   note_off(ravs, 0);
-  discp = loop(dloops2/dicsoc.wav);
-  vol discp 0;
+  newj = loop(dloops2/newjackwav.wav);
+  set newj:len 2;
+  vol newj 0;
 
   load_preset(mo, "4tet");
 
@@ -102,27 +103,42 @@ let RUNblah_comp = comp()
     if (cntr == 24) {
       p1 # "";
       p2 # "";
+      vol newj 1;
+      p18 # newjblah_comp;
     }
     if (cntr == 32) {
       p1 # phblah_comp;
       p2 # bongblah_comp;
     }
+    if (cntr == 34) {
+      p1 # phblah_comp;
+      p2 # bongblah_comp;
+      vol newj 0;
+    }
     if (cntr == 40) {
       p9 # "";
+      vol newj 1;
+    }
+    if (cntr == 44) {
+      vol newj 0;
     }
     if (cntr == 48) {
       p1 # "";
       p2 # "";
+      vol newj 1;
     }
     if (cntr == 65) {
       p2 # bongblah_comp;
+      vol newj 0;
     }
     if (cntr == 69) {
       #vol discp 1;
       p15 # disccblah_comp;
+      vol newj 1;
     }
     if (cntr == 74) {
       p9 # mooooblah_comp;
+      vol newj 0;
     }
     log("CNTR:", cntr);
     cntr++;
@@ -400,12 +416,24 @@ let mooooblah_comp = comp()
   }
 }
 
-let blah_comp = comp()
+let newjblah_comp = comp()
 {
   setup()
   {
   }
   run()
   {
+    if (count % 2 == 0) {
+      set newj:scramble 1;
+    }
+    if (count % 4 == 1) {
+      set newj:stutter 1;
+    }
+    if (count % 7 == 5) {
+      set newj:reverse 1;
+    }
+    if (count % 12 == 11) {
+      set newj:slowdown 1;
+    }
   }
 }

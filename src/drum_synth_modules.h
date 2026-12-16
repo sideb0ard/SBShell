@@ -208,11 +208,19 @@ class SnareDrum : public DrumModule {
   double parallel_sat_blend_{0.316};  // linear post-gain (-10dB)
 };
 
+// How far the clap LFO moves each voice's level (0..1).
+constexpr double kClapLfoDepth = 0.5;
+// Gain after the clap band-pass for a given cp_fq (Q, 1-10). The band-pass
+// passes much less noise at low Q, so without this cp_fq would mostly be a
+// volume knob. Measured: keeps the clap at about its old level for any Q.
+double ClapMakeupForQ(double q);
+
 struct ClapVoice {
   std::unique_ptr<QBLimitedOscillator> noise;
   EnvelopeGenerator noise_eg;
   std::unique_ptr<FilterSem> noise_filter;
   std::unique_ptr<LFO> lfo;
+  double makeup{1.0};  // ClapMakeupForQ(cp_fq)
 };
 
 class HandClap : public DrumModule {
@@ -226,6 +234,11 @@ class HandClap : public DrumModule {
 
   void InitVoice(ClapVoice &v, double attack_ms, double decay_ms, double fc,
                  double lfo_rate);
+
+  // Noise level, band-pass and LFO, shared by all four voices (voices 2-4
+  // differ only in timing, level and envelope: cp_v2_* etc).
+  void SetVoiceSound(double nvol, double tone, double fq, int lfo_type,
+                     double lfo_rate);
 
   ClapVoice voices_[4];
 

@@ -334,7 +334,9 @@ std::shared_ptr<object::Object> Eval(std::shared_ptr<ast::Node> node,
       action->mixer_fx_id = set_stmt->mixer_fx_num_;
       action->is_xfader = set_stmt->is_xfader_component_;
       action->delayed_by = delayed_by;
-      action->param_name = set_stmt->param_;
+      action->param_name = set_stmt->is_master_comp_
+                               ? "comp:" + set_stmt->param_
+                               : set_stmt->param_;
       action->param_val = val;
       audio_queue.push(std::move(action));
       return NULLL;
@@ -362,7 +364,8 @@ std::shared_ptr<object::Object> Eval(std::shared_ptr<ast::Node> node,
       if (set_stmt->buf_idx_expr_) {
         auto idx_obj = Eval(set_stmt->buf_idx_expr_, env);
         auto idx_num = std::dynamic_pointer_cast<object::Number>(idx_obj);
-        action->fx_id = idx_num ? static_cast<int>(idx_num->value_) : -1;
+        action->buf_id = idx_num ? static_cast<int>(idx_num->value_) : -1;
+        action->fx_id = -1;
       } else {
         action->fx_id = set_stmt->fx_num_;
       }
@@ -670,6 +673,15 @@ std::shared_ptr<object::Object> Eval(std::shared_ptr<ast::Node> node,
   if (gran) {
     if (!gran->path_.empty()) {
       return std::make_shared<object::Granular>(gran->path_, gran->loop_mode_);
+    } else
+      std::cerr << "Nae sample path!!\n";
+  }
+
+  std::shared_ptr<ast::CloudExpression> cloud =
+      std::dynamic_pointer_cast<ast::CloudExpression>(node);
+  if (cloud) {
+    if (!cloud->path_.empty()) {
+      return std::make_shared<object::GrainCloud>(cloud->path_);
     } else
       std::cerr << "Nae sample path!!\n";
   }

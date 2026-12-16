@@ -24,6 +24,9 @@ struct SoundGrainParams {
   double overlap_fraction{0.2};  // fraction of grain used for attack/release
   double gain{1.0};
   double distortion{0.0};  // 0=off; drives a soft-clip pre-envelope
+  // Where the envelope peaks, as a fraction of the grain: 0.5 = symmetric
+  // (default), lower = faster attack / longer release (percussive grains).
+  double attack_skew{0.5};
 };
 
 struct SoundGrain {
@@ -63,6 +66,7 @@ struct SoundGrainSample : public SoundGrain {
   double overlap_fraction{0.2};
   double gain{1.0};
   double distortion{0.0};
+  double attack_skew{0.5};
 };
 
 }  // namespace SBAudio

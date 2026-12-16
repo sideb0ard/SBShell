@@ -396,6 +396,11 @@ if(BUILD_TESTS)
   add_sbsh_test(sbfft_test tests/sbfft_test.cpp)
   add_sbsh_test(freqview_test tests/freqview_test.cpp)
   add_sbsh_test(fm_randomizer_test tests/fm_randomizer_test.cpp)
+  add_sbsh_test(drum_randomizer_test tests/drum_randomizer_test.cpp)
+  add_sbsh_test(drum_modules_test tests/drum_modules_test.cpp)
+  add_sbsh_test(master_compressor_test tests/master_compressor_test.cpp)
+  add_sbsh_test(granular_engine_test tests/granular_engine_test.cpp)
+  add_sbsh_test(grain_cloud_test tests/grain_cloud_test.cpp)
 
   # Interpreter tests
   add_sbsh_test(lexer_test tests/lexer_test.cpp)

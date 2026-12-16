@@ -1,5 +1,6 @@
 let ayeh = NULL;
 let gangs = NULL;
+let dx4 = NULL;
 
 let init = fn()
 {
@@ -11,6 +12,9 @@ let init = fn()
   load_preset(mo, "boardy");
   load_preset(dx, "SMMTH2");
   p3 < osc 7 "80 7000" "set sbdrum:sd_tone %";
+  dx4 = fm();
+  load_preset(dx4, "QAEE");
+  set mixer:comp:on 1;
 
   p99 # PLAYblah_comp;
 }
@@ -45,6 +49,7 @@ let PLAYblah_comp = comp()
     }
     if (cntr == 16) {
       p1 # boommaplah_comp;
+      p15 # bBBBBASSlah2_comp;
       p2 # ahblah_comp;
       p6 # prblah_comp;
       p5 $ "[~ hh]*4";
@@ -52,30 +57,52 @@ let PLAYblah_comp = comp()
     if (cntr == 20) {
       p1 # "";
       solo(mo, at=12*pp);
+      p15 # "";
     }
     if (cntr == 24) {
       p1 # impeachblah_comp;
       p5 # "";
       p4 # "";
       solo(sbdrum, at=14*pp);
+      p15 # bBBBBASSlah_comp;
     }
-    if (cntr == 36) {
+    if (cntr == 28) {
+      p15 # "";
+    }
+    if (cntr == 30) {
+      p1 # "";
+      p4 # "";
+    }
+    if (cntr == 32) {
+      play nuloopz/SFSunsetWalk.wav;
       p1 # boommaplah_comp;
       p2 # "";
       p4 # "";
+      p15 # bBBBBASSlah_comp;
     }
     if (cntr == 40) {
       p1 $ "";
       p2 # ahblah_comp;
       p6 # prblah_comp;
       p5 $ "[~ hh]*4";
+      p15 # bBBBBASSlah2_comp;
     }
-    if (cntr == 50) {
+    if (cntr == 48) {
       p1 # impeachblah_comp;
       p4 # moblah_comp;
+      p15 # "";
+    }
+    if (cntr == 50) {
+    }
+    if (cntr == 60) {
+      p15 # "";
+      p1 # "";
+      p2 # "";
+      p5 # "";
     }
     if (cntr == 70) {
       p1 # "";
+      p4 # "";
     }
     log("CNTR:", cntr);
     cntr++;
@@ -104,7 +131,7 @@ let boommaplah_comp = comp()
       }
       if (count % 2 == 0) {
         if (snz[i] == 1) {
-          note_on_at(sbdrum, 1, i * pp);
+          note_on_at(sbdrum, 1, i * pp, dur = 100);
         }
       }
       if (count % 8 < 6) {
@@ -307,5 +334,95 @@ let prblah_comp = comp()
         drx = incr(drx, 0, len(durz));
       }
     }
+  }
+}
+
+let bBBBBASSlah_comp = comp()
+{
+  setup()
+  {
+    let dchord = down([62, 65, 69], 36);
+    let achord = down([57, 60, 64], 36);
+    let echord = down([52, 55, 59], 36);
+    let fchord = down([53, 56, 60], 36);
+    let chordsz = [dchord, dchord, achord, echord];
+    let cx = 0;
+
+    let rhm1 = [1, 0, 0, 0,  0, 0, 1, 0,  1, 0, 0, 0,  1, 0, 0, 0];
+    let rhm2 = [0, 0, 1, 0,  1, 0, 0, 0,  0, 0, 1, 0,  1, 0, 0, 0];
+    let rhm3 = [0, 0, 1, 0,  1, 0, 0, 0,  0, 0, 1, 0,  1, 0, 0, 0];
+  }
+  run()
+  {
+    let rhm = rhm1;
+    if (count % 4 == 3) {
+      rhm = rhm2;
+    }
+    if (count % 7 == 5) {
+      rhm = rhm3;
+    }
+    for (let i = 0; i < 16; i++) {
+      if (rhm[i] == 1) {
+        let chrd = chordsz[cx];
+        let note = chrd[0];
+        if (i > 7) {
+          if (i < 12) {
+            note = chrd[1];
+          } else {
+            note = chrd[2];
+            if (rand(100) > 80) {
+              note = chrd[0] + 12;
+            }
+          }
+        }
+        note_on_at(dx4, note, i * pp, dur = 350);
+      }
+    }
+
+  }
+}
+
+let bBBBBASSlah2_comp = comp()
+{
+  setup()
+  {
+    let dchord = down([62, 65, 69], 36);
+    let achord = down([57, 60, 64], 36);
+    let echord = down([52, 55, 59], 36);
+    let fchord = down([53, 56, 60], 36);
+    let chordsz = [dchord, dchord, achord, echord];
+    let cx = 0;
+
+    let rhm1 = [1, 0, 0, 1,  0, 0, 1, 1,  1, 0, 1, 0,  1, 1, 0, 0];
+    let rhm2 = [0, 0, 1, 1,  1, 0, 1, 0,  0, 0, 1, 0,  0, 0, 0, 0];
+    let rhm3 = [0, 0, 1, 0,  1, 0, 0, 1,  0, 1, 1, 0,  1, 0, 0, 0];
+  }
+  run()
+  {
+    let rhm = rhm1;
+    if (count % 4 == 3) {
+      rhm = rhm2;
+    }
+    if (count % 5 == 2) {
+      rhm = rhm3;
+    }
+    for (let i = 0; i < 16; i++) {
+      if (rhm[i] == 1) {
+        let chrd = chordsz[cx];
+        let note = chrd[0];
+        if (i > 7) {
+          if (i < 12) {
+            note = chrd[1];
+          } else {
+            note = chrd[2];
+            if (rand(100) > 80) {
+              note = chrd[0] + 12;
+            }
+          }
+        }
+        note_on_at(dx4, note, i * pp, dur = 350);
+      }
+    }
+
   }
 }

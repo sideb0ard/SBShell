@@ -3,9 +3,13 @@ let init = fn()
 {
   clear_fx();
   add_fx(dx, "delay");
-  load_preset(dx, "kerrizx");
+  #load_preset(dx, "kerrizx");
+  #load_preset(dx, "DUUURK");
+  load_preset(dx, "kotokoto__");
   set dx:algo 4;
-  load_preset(dx3, "kerrizx");
+  #load_preset(dx3, "ZZNNRJ");
+  #load_preset(dx3, "SpongeBass");
+  load_preset(dx3, "BellMouse");
   set dx3:algo 4;
   add_fx(dx, "reverb");
   add_fx(dx, "filter");
@@ -149,7 +153,7 @@ let kerri2blah_comp = comp()
     let bass = bassbase;
 
     if (count % 17 == 16) {
-      mel = reverse(melbase);
+      #mel = reverse(melbase);
       bass = reverse(bass);
     }
     if (count % 15 < 14) {
@@ -296,14 +300,14 @@ let kerriMOOblah_comp = comp()
     }
     if (count % 4 == 3) {
       mel = reverse(melbase);
-      bass = reverse(bass);
+      #bass = reverse(bass);
     }
     if (count % 15 < 14) {
       for (let i = 0; i < 16; i++) {
-        if (type(mel[i]) == "ARRAY" || mel[i] > 0) {
-          note_on_at(dx3, mel[i], i * pp, dur = durz[drx], vel = velz[vlx]);
-          drx = incr(drx, 0, len(durz));
-        }
+        #if (type(mel[i]) == "ARRAY" || mel[i] > 0) {
+          #  note_on_at(dx3, mel[i], i * pp, dur = durz[drx], vel = velz[vlx]);
+          #  drx = incr(drx, 0, len(durz));
+          #}
       }
     }
     for (let i = 0; i < 16; i++) {

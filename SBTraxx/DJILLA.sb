@@ -38,6 +38,7 @@ let PLAYSblah_comp = comp()
   {
     if (cntr == 0) {
       p6 # cPPblah_comp;
+      p5 # cPPwMOblah_comp;
       p1 # disscblah_comp;
       #sched(3840, 80, 18000, 3840*4, "set mo:fc %");
     }
@@ -489,5 +490,14 @@ let cPPwMOblah_comp = comp()
     if (count % 2 == 1) {
       bx = incr(bx, 0, len(bjx));
     }
+  }
+}
+let bSSSSSSlah_comp = comp()
+{
+  setup()
+  {
+  }
+  run()
+  {
   }
 }

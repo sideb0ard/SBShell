@@ -315,6 +315,18 @@ save_drum_part(drums, "MY_KIT", "bd");       // save just the kick from current 
 load_drum_part(drums, "TR808", "bd");        // load 808 kick into current kit
 load_drum_part(drums, "TR909", "sd");        // swap in a 909 snare
 
+// Random sounds:
+rand(drums);           // new random kit
+rand(drums, "sd");     // re-roll just the snare (any part name above)
+
+// rand() keeps each voice's vol, pan and delay settings, so your mix balance
+// survives. Values stay in ranges that suit each drum: kick 38-65 Hz, snare
+// body 140-260 Hz, closed hats short and open hats long, clap voices spread
+// out in time, and FM voices come out as a tom, a metallic hit or a blip,
+// with the modulator envelope never slower than the carrier's. Kick extras
+// (chirp, click noise, FM, distortion) only switch on some of the time.
+// Like a good roll? save_drum_part(drums, "NAME", "sd") before rolling again.
+
 // Drum voices (MIDI note numbers):
 // 0 = Kick
 // 1 = Snare
@@ -593,6 +605,101 @@ The FX captures incoming audio into a 10-second ring buffer. Grains read from sl
 - `grain_env 1` + high `grain_spray_ms` on a pad → smeared, shimmering texture
 - Low `grains_per_sec` + `grain_env 0` (Tukey) on a drum bus → subtle thickening without smear
 - Automate `wet` in a computation to fade in/out the granular texture mid-performance
+
+### Grain Cloud - cloud()
+A playable granular instrument, as opposed to the looper's bar-locked loop playback (inspired by Delta-V SpaceCraft). A playhead sits somewhere in the sample, and grains fire from it either at a free rate or on the tempo grid. Each new grain takes the **next pitch from the held notes**, so how notes sound depends on the grain settings:
+
+- dense, overlapping grains: the held notes blend into a **chord / pad**
+- sparse, short grains: they step one at a time as an **arpeggio** (best with `sync`)
+- long grains: overlapping sample slices **layered** at each note's pitch
+
+It is silent until it gets notes (or `drone 1`).
+
+```javascript
+let c = cloud(drones/deepdrone.aiff);
+set c:pos 30;                          // playhead at 30% of the sample
+note_on(c, [60, 63, 67], dur = 4000);  // grains cycle C, Eb, G
+```
+
+#### Playhead and grains
+
+```javascript
+set c:pos 30;           // playhead position, 0-100% of the sample
+set c:scan 0.1;         // playhead drift: 1 = real-time, 0 = frozen (default), negative = backwards
+set c:spray 20;         // random start offset per grain, ms
+set c:rate 20;          // grains per second (free mode)
+set c:sync 16;          // grains per bar on the tempo grid (16 = 16ths, 12 = 8th triplets); 0 = free
+set c:grain_ms 100;     // grain length in ms, independent of rate
+set c:grain_env 1;      // 0 = Tukey, 1 = Hann (default)
+set c:grain_attack 0.5; // where the grain envelope peaks: 0.05 = percussive, 0.5 = symmetric
+set c:grain_ramp 0.2;   // Tukey ramp fraction (0-0.5)
+set c:gain 1;           // sample gain (distortion 0-1 soft-clips each grain)
+```
+
+The cloud has 128 grain slots. If `rate` × `grain_ms` asks for more overlapping grains than that, launches are skipped, and `info c` shows how many.
+
+#### Notes and pitch
+
+```javascript
+set c:root 60;          // MIDI note that plays the sample at its own pitch
+set c:pitch 1;          // global pitch ratio, -4..4; below 0 grains play backwards
+set c:arp 0;            // note order: 0 = as played, 1 = up, 2 = down, 3 = random
+set c:hold 1;           // latch notes after note off; hold 0 releases them
+set c:clear 1;          // release all notes
+set c:drone 1;          // play the root pitch when no notes are held
+set c:attack 10;        // per-note attack, ms
+set c:release 300;      // per-note release, ms
+```
+
+Velocity sets each grain's volume. A grain's volume is fixed when it starts, so note envelopes shape the cloud grain by grain: with very long grains, a release won't cut off grains that are already playing.
+
+#### Two samples
+
+Like SpaceCraft's two engines, a cloud can hold a second sample. Both share the notes, grain settings and LFO. Each has its own playhead and tuning.
+
+```javascript
+add_buf(c, "drones/airPal.aiff");  // second sample (a cloud holds at most 2)
+set c:xfade 0.5;        // blend: 0 = buf[0] only, 1 = buf[1] only (default 0.5)
+set c:xmode 0;          // 0 = mix: each firing launches a grain from both samples (constant-power)
+                        // 1 = scatter: each grain picks one sample, weighted by xfade
+set c:buf[1]:pos 60;    // per-sample playhead
+set c:buf[1]:scan 0.2;  // per-sample drift
+set c:buf[1]:tune -12;  // per-sample tuning in semitones (2.5 = 2 semitones + 50 cents)
+set c:buf[1]:gain 0.8;  // per-sample gain (distortion works the same)
+set c:pos 30;           // without buf[N], pos/scan/tune/gain/distortion set both samples
+```
+
+A second sample added with `add_buf` starts at the first sample's `pos` and `scan`. Use `tune` to line up samples recorded in different keys. Mix mode launches two grains per firing, so it uses grain slots twice as fast (the pool has 128).
+
+#### Position LFO
+
+A tempo-synced LFO that moves where grains start, relative to the playhead:
+
+```javascript
+set c:lfo_depth 10;     // max offset either side of the playhead, % of sample (0 = off)
+set c:lfo_rate 0.25;    // cycles per bar (0.25 = one sweep every 4 bars)
+set c:lfo_shape 0;      // 0 = sine, 1 = triangle, 2 = saw
+```
+
+#### Recipes
+
+```javascript
+// Smooth pad: held notes become a chord
+set c:rate 80; set c:grain_ms 200; set c:lfo_depth 3; set c:lfo_rate 0.25;
+
+// Tempo-synced arp: notes step on 16ths
+set c:sync 16; set c:grain_ms 60; set c:grain_attack 0.05;
+set c:hold 1; note_on(c, [48, 55, 60, 63, 67]);
+
+// Polyrhythm: two clouds, 5 notes on 16ths against 3 on 8th triplets
+set c2:sync 12; set c2:hold 1; note_on(c2, [72, 75, 79]);
+
+// Layering: long overlapping slices
+set c:rate 2; set c:grain_ms 2000;
+
+// Reversed shimmer
+set c:pitch -1; set c:spray 40; set c:scan 0.05;
+```
 
 ### Sample Player
 
@@ -890,6 +997,11 @@ set drums:oh_midf_q 2;       // Open hat often benefits from slightly wider BPF
 // Hand Clap — four-voice layered clap (TR-808 style, cp):
 // Four noise voices fire in rapid succession. Voice 4 has a long decay
 // that creates a natural reverb-like tail, as in the original TR-808.
+// cp_vol, cp_pan, cp_nvol, cp_tone, cp_fq and the LFO apply to all four
+// voices; only timing, level and envelope differ per voice (cp_v2_* etc).
+set drums:cp_tone 1200;      // Band-pass centre (Hz): the clap's colour
+set drums:cp_fq 5;           // Band-pass Q 1-10: low = wide/splashy, high = narrow/boxy
+set drums:cp_lfo_rate 4;     // Flutter on each voice's level (Hz)
 set drums:cp_v2_delay 12;    // Delay before voice 2 fires (ms)
 set drums:cp_v2_vol 0.7;     // Volume of voice 2
 set drums:cp_v2_attack 15;   // Voice 2 noise envelope attack (ms)
@@ -1950,6 +2062,33 @@ global_reverb_fb(0.65)                               // bloom the tail
 sched(pp*32,  1.0, 0.0, pp*32, "global_reverb %")   // fade back out
 global_reverb_fb(0.0)                                // clean tail
 ```
+
+### Master Compressor
+
+A compressor on the final mix: after the send FX (delay, reverb, EQ) come back in, and before master volume, so `mvol` fades don't change how hard it works. It's off by default, so existing tracks sound the same until you switch it on, and it switches on and off without a click.
+
+```javascript
+set mixer:comp:on 1;           // on / off
+set mixer:comp:threshold -12;  // dB where it starts working (-60 to 0)
+set mixer:comp:ratio 2;        // 1-20
+set mixer:comp:attack 10;      // ms, 0.1-100
+set mixer:comp:release 150;    // ms, 10-2000
+set mixer:comp:knee 6;         // dB of soft knee, 0-24 (0 = hard knee)
+set mixer:comp:makeup 3;       // dB of gain after compression, 0-24
+set mixer:comp:mix 1;          // dry/wet 0-1: below 1 is parallel compression
+```
+
+The values shown are the defaults, apart from `on` (off) and `makeup` (0). `set mixer:compressor:<param>` works too.
+
+It's stereo-linked: it listens to whichever side is louder and turns both sides down by the same amount, so the stereo image doesn't move. `ps` shows its settings and the live gain reduction (`GR`) in the mixer header.
+
+Some starting points:
+
+- **Glue**: ratio 2, threshold so GR sits around -1 to -3 dB, attack 10-30 ms (lets the start of drum hits through), release 100-200 ms, makeup to match the level with it off.
+- **Pumping**: ratio 4-8, attack 1-5 ms, release 200-400 ms, threshold low enough that the kick pulls everything down. Set the release so it recovers just before the next beat.
+- **Parallel ("New York")**: ratio 8+, fast attack, lots of GR, then `mix` 0.3-0.5. You get the density of heavy compression with the hits still punching through.
+
+All parameters take `at=` like any other `set`, and `sched` works too, e.g. `sched(0, -6, -24, 3840*4, "set mixer:comp:threshold %")` to squash the mix harder over 4 bars.
 
 ---
 

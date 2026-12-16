@@ -27,6 +27,7 @@ const std::unordered_map<std::string, TokenType> keywords{
     {"wavsynth", SLANG_WAV_SYNTH},
     {"fn", SLANG_FUNCTION},
     {"for", SLANG_FOR},
+    {"cloud", SLANG_CLOUD},
     {"comp", SLANG_COMPUTATION},
     {"grain", SLANG_GRAIN},
     {"imagesounder", SLANG_IMAGESOUNDER},

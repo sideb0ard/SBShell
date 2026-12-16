@@ -240,8 +240,15 @@ std::shared_ptr<ast::Statement> Parser::ParseSetStatement() {
     return nullptr;
   }
 
-  if (!ExpectPeek(token::SLANG_IDENT) && !ExpectPeek(token::SLANG_VOLUME) &&
-      !ExpectPeek(token::SLANG_NUMBER) && !ExpectPeekFxName()) {
+  // `comp` is a keyword (compositions), but mixer:comp is the master
+  // compressor, so take it here before the normal param checks.
+  const bool mixer_comp = stmt->target_->String() == "mixer" &&
+                          PeekTokenIs(token::SLANG_COMPUTATION);
+  if (mixer_comp) {
+    NextToken();
+  } else if (!ExpectPeek(token::SLANG_IDENT) &&
+             !ExpectPeek(token::SLANG_VOLUME) &&
+             !ExpectPeek(token::SLANG_NUMBER) && !ExpectPeekFxName()) {
     std::cerr << "NOT GOT PARAM ! Peek token is " << peek_token_ << std::endl;
     return nullptr;
   }
@@ -256,6 +263,9 @@ std::shared_ptr<ast::Statement> Parser::ParseSetStatement() {
       stmt->mixer_fx_num_ = 2;
     } else if (cur_token_.literal_.rfind("xfader", 0) == 0) {
       stmt->is_xfader_component_ = true;
+    } else if (cur_token_.literal_ == "comp" ||
+               cur_token_.literal_ == "compressor") {
+      stmt->is_master_comp_ = true;
     } else if (cur_token_.literal_ == "grev" ||
                cur_token_.literal_ == "grvfb" ||
                cur_token_.literal_ == "gdly" ||
@@ -264,8 +274,8 @@ std::shared_ptr<ast::Statement> Parser::ParseSetStatement() {
       stmt->is_global_send_ = true;
     }
     if (stmt->mixer_fx_num_ == -1 && !stmt->is_xfader_component_ &&
-        !stmt->is_global_send_) {
-      std::cerr << "Needs to be one of [delay, reverb, distort, xfader, "
+        !stmt->is_global_send_ && !stmt->is_master_comp_) {
+      std::cerr << "Needs to be one of [delay, reverb, distort, xfader, comp, "
                    "grev, grvfb, gdly, gdlfb, geq, geqfb] for mixer param."
                 << std::endl;
       return nullptr;
@@ -655,6 +665,8 @@ std::shared_ptr<ast::Expression> Parser::ParseForPrefixExpression() {
     return ParseSynthExpression();
   else if (cur_token_.type_ == token::SLANG_IMAGESOUNDER)
     return ParseImageSounderExpression();
+  else if (cur_token_.type_ == token::SLANG_CLOUD)
+    return ParseCloudExpression();
   else if (cur_token_.type_ == token::SLANG_STEP_SEQUENCER)
     return ParseStepSequencerExpression();
   else if (cur_token_.type_ == token::SLANG_PATTERN)
@@ -1006,6 +1018,27 @@ std::shared_ptr<ast::Expression> Parser::ParseGranularExpression() {
   }
 
   return granular;
+}
+
+std::shared_ptr<ast::Expression> Parser::ParseCloudExpression() {
+  auto cloud = std::make_shared<ast::CloudExpression>(cur_token_);
+
+  if (!ExpectPeek(token::SLANG_LPAREN)) return nullptr;
+  NextToken();
+
+  std::stringstream ss;
+  while (!CurTokenIs(token::SLANG_EOFF) && !CurTokenIs(token::SLANG_RPAREN)) {
+    ss << cur_token_.literal_;
+    NextToken();
+  }
+  cloud->path_ = ss.str();
+
+  if (!CurTokenIs(token::SLANG_RPAREN)) {
+    std::cout << "OOFT! where ya PAREN?\n";
+    return nullptr;
+  }
+
+  return cloud;
 }
 
 std::shared_ptr<ast::Expression> Parser::ParseImageSounderExpression() {

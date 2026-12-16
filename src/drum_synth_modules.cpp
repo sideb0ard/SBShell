@@ -1,7 +1,10 @@
 #include "drum_synth_modules.h"
 
+#include <algorithm>
 #include <cassert>
 #include <iostream>
+
+#include "utils.h"
 
 namespace SBAudio {
 
@@ -395,6 +398,18 @@ void HandClap::InitVoice(ClapVoice &v, double attack_ms, double decay_ms,
   v.lfo->Update();
 }
 
+void HandClap::SetVoiceSound(double nvol, double tone, double fq, int lfo_type,
+                             double lfo_rate) {
+  for (auto &v : voices_) {
+    v.noise->m_amplitude = nvol;
+    v.noise_filter->SetFcControl(tone);
+    v.noise_filter->SetQControlGUI(fq);
+    v.makeup = ClapMakeupForQ(fq);
+    v.lfo->m_waveform = lfo_type;
+    v.lfo->m_osc_fo = lfo_rate;
+  }
+}
+
 HandClap::HandClap() {
   InitVoice(voices_[0], 10, 207, 1000, 7);
   InitVoice(voices_[1], 15, 150, 1000, 7);
@@ -445,6 +460,26 @@ void HandClap::DoRetrigger(double vel) {
   eg_.StartEg();
 }
 
+double ClapMakeupForQ(double q) {
+  // RMS of the band-passed clap noise at each Q (averaged over tones of
+  // 0.8-3 kHz), and the old (pre-fix) clap level the gain aims for.
+  static const double kQ[] = {1, 1.5, 2, 3, 4, 5, 6, 8, 10};
+  static const double kRms[] = {0.0131, 0.0269, 0.0350, 0.0505, 0.0635,
+                                0.0784, 0.0753, 0.0807, 0.0895};
+  constexpr double kTargetRms = 0.12;
+  constexpr int kN = sizeof(kQ) / sizeof(kQ[0]);
+  q = std::clamp(q, kQ[0], kQ[kN - 1]);
+  int i = 0;
+  while (i < kN - 2 && q > kQ[i + 1]) ++i;
+  double f = (q - kQ[i]) / (kQ[i + 1] - kQ[i]);
+  double rms = kRms[i] + f * (kRms[i + 1] - kRms[i]);
+  return kTargetRms / rms;
+}
+
+// Band-passed noise, with the LFO adding a flutter to its level. Everything
+// goes through the band-pass, so cp_tone / cp_fq set the clap's colour.
+// (The LFO used to scale the *unfiltered* noise and add it on top, which
+// buried the filter under broadband hiss: every clap sounded the same.)
 static double GenerateVoice(ClapVoice &v) {
   v.noise->Update();
   double noise_eg_out = v.noise_eg.DoEnvelope(nullptr);
@@ -452,8 +487,8 @@ static double GenerateVoice(ClapVoice &v) {
   v.noise_filter->Update();
   double filter_out = v.noise_filter->DoFilter(noise_out);
   v.lfo->Update();
-  double lfo_out = v.lfo->DoOscillate(nullptr) * noise_out;
-  return lfo_out + filter_out;
+  double flutter = 1.0 + kClapLfoDepth * v.lfo->DoOscillate(nullptr);
+  return filter_out * flutter * v.makeup;
 }
 
 StereoVal HandClap::Generate() {
@@ -503,9 +538,9 @@ StereoVal HandClap::Generate() {
     if (voices_[2].noise->m_note_on)
       osc_out += GenerateVoice(voices_[2]) * voice3_vol_;
 
-    // Voice 4 bypasses the shared eg_/DCA so its long tail is not attenuated
-    // or cut short by the shared envelope. Its noise_eg is its sole amplitude
-    // control.
+    // Voice 4 bypasses the shared amp envelope so its long tail is not
+    // cut short by it: its own noise_eg shapes it. It still follows the
+    // clap's volume and pan (cp_vol / cp_pan), like the other voices.
     double tail_out = 0.0;
     if (voices_[3].noise->m_note_on)
       tail_out = GenerateVoice(voices_[3]) * voice4_vol_;
@@ -518,8 +553,14 @@ StereoVal HandClap::Generate() {
     dca_.Update();
     dca_.DoDCA(osc_out, osc_out, &out_left, &out_right);
 
-    out_left += tail_out;
-    out_right += tail_out;
+    if (tail_out != 0.0) {
+      double pan_left = 0.707;
+      double pan_right = 0.707;
+      calculate_pan_values(std::clamp(dca_.m_pan_control, -1.0, 1.0), &pan_left,
+                           &pan_right);
+      out_left += tail_out * dca_.m_amplitude_control * pan_left;
+      out_right += tail_out * dca_.m_amplitude_control * pan_right;
+    }
 
     out = {.left = out_left * velocity_, .right = out_right * velocity_};
     out = distortion_.Process(out);

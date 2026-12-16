@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <vector>
 
 #include "grains.h"
@@ -11,9 +10,17 @@ namespace SBAudio {
 // (file-based) and Granulate FX (live capture). Callers provide the audio
 // source buffer and read position; the engine manages the pool, timing,
 // envelopes, and mixing.
+//
+// Launch timing: callers can either poll ShouldLaunch() (spacing derived from
+// duration and overlap) or schedule launches themselves and call LaunchGrain()
+// whenever they like, as GrainCloud does for free / tempo-synced firing.
 class GranularEngine {
  public:
-  GranularEngine();
+  static constexpr int kDefaultMaxGrains = 16;
+
+  // max_grains sizes the pool once, off the audio thread. Launches are
+  // skipped when every slot is busy.
+  explicit GranularEngine(int max_grains = kDefaultMaxGrains);
 
   // Reset pool and timing — call on start or mode change
   void Reset();
@@ -23,7 +30,8 @@ class GranularEngine {
 
   // Launch a grain from the given buffer at read_idx.
   // Updates next_launch_sample_ and grain_spacing_frames_ internally.
-  void LaunchGrain(int read_idx, std::vector<double>* audio_buffer,
+  // Returns false if no slot was free (or the buffer is empty).
+  bool LaunchGrain(int read_idx, std::vector<double>* audio_buffer,
                    int num_channels, double pitch_ratio, int cur_sample,
                    bool reverse_mode = false, int degrade_by = 0,
                    double gain = 1.0, double distortion = 0.0);
@@ -40,6 +48,9 @@ class GranularEngine {
   void SetEnvShape(int shape);      // 0=Tukey, 1=Hann
   void SetSpray(int spray_frames);
   void SetFudge(int fudge);
+  // Grain length on its own, without touching the density counter.
+  void SetGrainDurationFrames(int frames);
+  void SetAttackSkew(double skew);  // 0.01–0.99, 0.5 = symmetric
 
   // Read-only state for Info()/Status()
   int grains_per_sec() const {
@@ -60,10 +71,16 @@ class GranularEngine {
   int quasi_grain_fudge() const {
     return quasi_grain_fudge_;
   }
+  double attack_skew() const {
+    return attack_skew_;
+  }
+  int max_grains() const {
+    return (int)grain_pool_.size();
+  }
+  int active_grains() const;
 
  private:
-  static constexpr int kMaxGrains = 16;
-  std::array<SoundGrainSample, kMaxGrains> grain_pool_;
+  std::vector<SoundGrainSample> grain_pool_;
 
   int grains_per_sec_{0};
   int grain_duration_frames_{0};
@@ -72,6 +89,7 @@ class GranularEngine {
   int envelope_shape_{0};
   int granular_spray_frames_{0};
   int quasi_grain_fudge_{0};
+  double attack_skew_{0.5};
 
   int next_launch_sample_{1};
 

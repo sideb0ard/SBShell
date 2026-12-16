@@ -281,6 +281,8 @@ class DrumSynth : public SoundGenerator {
   void Start() override;
   void Stop() override;
   void Randomize() override;
+  // Re-rolls one part ("bd","sd",...); false for an unknown part.
+  bool RandomizePart(const std::string &part);
   void NoteOn(midi_event ev) override;
   void NoteOff(midi_event ev) override;
   void SetParam(std::string name, double val) override;

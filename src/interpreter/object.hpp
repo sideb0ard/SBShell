@@ -48,6 +48,7 @@ constexpr char SYNTH_OBJ[] = "SYNTH";
 constexpr char SAMPLE_OBJ[] = "SAMPLE";
 constexpr char GRANULAR_OBJ[] = "GRANULAR";
 constexpr char IMAGESOUNDER_OBJ[] = "IMAGESOUNDER";
+constexpr char CLOUD_OBJ[] = "CLOUD";
 
 constexpr char MIDI_ARRAY[] = "MIDI_ARRAY";
 
@@ -461,6 +462,21 @@ class Granular : public SoundGenerator {
   ~Granular() = default;
   ObjectType Type() override;
   std::string Inspect() override;
+};
+
+class GrainCloud : public SoundGenerator {
+ public:
+  explicit GrainCloud(std::string sample_path);
+  ~GrainCloud() = default;
+  ObjectType Type() override {
+    return CLOUD_OBJ;
+  }
+  std::string Inspect() override {
+    return "GrainCloud: " + path_;
+  }
+
+ private:
+  std::string path_;
 };
 
 class ImageSounder : public SoundGenerator {

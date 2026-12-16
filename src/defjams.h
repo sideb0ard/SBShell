@@ -146,6 +146,7 @@ typedef enum {
   DRUMSYNTH_TYPE,
   WAVSYNTH_TYPE,
   IMAGESOUNDER_TYPE,
+  CLOUD_TYPE,
   NUM_SOUNDGEN_TYPE
 } sound_generator_type;
 

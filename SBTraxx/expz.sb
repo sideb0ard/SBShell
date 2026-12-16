@@ -22,10 +22,13 @@ let init = fn()
   flblah_fn();
   add_fx(dx, "distort");
   set sbdrum:bd_vol 1;
-  load_preset(dx3, "kerrizx");
+  #load_preset(dx3, "kerrizx");
+  load_preset(dx3, "WaterStrin");
+  vol dx3 0.6;
   load_preset(dx2, "WURBBB");
   brk = loop(hallow/brkLOOP.wav);
   note_off(brk, 0);
+  set mixer:comp:on 1;
   p99 # PLAYITblah_comp;
 }
 

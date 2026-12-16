@@ -30,6 +30,7 @@ class Link;
 #include "dsp/circular_buffer.h"
 #include "fmsynth.h"
 #include "fx/fx.h"
+#include "fx/master_compressor.h"
 #include "soundgenerator.h"
 #include "subsynth.h"
 #include "websocket/web_socket_server.h"
@@ -136,6 +137,9 @@ struct Mixer {
   void UpdateCachedStatus();                // Called from audio thread
 
   std::array<std::shared_ptr<Fx>, kMixerNumSendFx> fx_;
+  // On the final mix, after the send FX returns and before master volume.
+  // set mixer:comp:<param> <val>
+  MasterCompressor master_comp_;
 
   std::vector<std::unique_ptr<AudioActionItem>> delayed_action_items_ = {};
 
@@ -470,6 +474,14 @@ struct Mixer {
                     reverb_val.left + eq_val.left;
       output_right = output_right * (1.0 - global_eq_send_) + delay_val.right +
                      reverb_val.right + eq_val.right;
+
+      // Master bus compressor: pre-fader, so mvol fades don't change how
+      // hard it works. A no-op passthrough while it's off.
+      {
+        StereoVal comp = master_comp_.Process({output_left, output_right});
+        output_left = comp.left;
+        output_right = comp.right;
+      }
 
       // Apply volume and clamp to safe range to prevent speaker damage
       if (volume_smooth_ < volume)

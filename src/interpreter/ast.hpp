@@ -287,6 +287,16 @@ class GranularExpression : public Expression {
   int loop_mode_{0};  // 0 is loop, 1 is static grain, 2 is granular wash
 };
 
+class CloudExpression : public Expression {
+ public:
+  CloudExpression() {}
+  explicit CloudExpression(Token token) : Expression{token} {}
+  std::string String() const override {
+    return "CLOUD";
+  }
+  std::string path_;
+};
+
 class ImageSounderExpression : public Expression {
  public:
   ImageSounderExpression() {}
@@ -531,6 +541,7 @@ class SetStatement : public Statement {
 
   bool is_xfader_component_{false};
   bool is_global_send_{false};
+  bool is_master_comp_{false};  // set mixer:comp:<param>
   int mixer_fx_num_ = -1;
 };
 

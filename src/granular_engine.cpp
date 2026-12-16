@@ -7,7 +7,8 @@
 
 namespace SBAudio {
 
-GranularEngine::GranularEngine() {
+GranularEngine::GranularEngine(int max_grains)
+    : grain_pool_(std::max(1, max_grains)) {
   for (auto& g : grain_pool_) {
     g.active = false;
     g.type = SoundGrainType::Sample;
@@ -23,7 +24,7 @@ bool GranularEngine::ShouldLaunch(int cur_sample) const {
   return cur_sample >= next_launch_sample_;
 }
 
-void GranularEngine::LaunchGrain(int read_idx,
+bool GranularEngine::LaunchGrain(int read_idx,
                                  std::vector<double>* audio_buffer,
                                  int num_channels, double pitch_ratio,
                                  int cur_sample, bool reverse_mode,
@@ -37,8 +38,8 @@ void GranularEngine::LaunchGrain(int read_idx,
       break;
     }
   }
-  if (!slot) return;  // all slots busy — skip this launch
-  if (!audio_buffer || audio_buffer->empty()) return;
+  if (!slot) return false;  // all slots busy — skip this launch
+  if (!audio_buffer || audio_buffer->empty()) return false;
 
   int duration_frames = grain_duration_frames_;
   if (quasi_grain_fudge_ > 0)
@@ -47,6 +48,9 @@ void GranularEngine::LaunchGrain(int read_idx,
   int spray_idx = read_idx;
   if (granular_spray_frames_ > 0 && !audio_buffer->empty())
     spray_idx += (rand() % granular_spray_frames_) % audio_buffer->size();
+  // A random offset can land on an odd index, which would read a stereo
+  // buffer's channels swapped for the whole grain.
+  if (num_channels == 2) spray_idx -= (spray_idx & 1);
 
   SoundGrainParams params = {
       .grain_type = SoundGrainType::Sample,
@@ -61,11 +65,20 @@ void GranularEngine::LaunchGrain(int read_idx,
       .overlap_fraction = grain_overlap_,
       .gain = gain,
       .distortion = distortion,
+      .attack_skew = attack_skew_,
   };
   slot->Initialize(params);
 
   grain_spacing_frames_ = duration_frames * (1.0 - grain_overlap_);
   next_launch_sample_ = cur_sample + grain_spacing_frames_;
+  return true;
+}
+
+int GranularEngine::active_grains() const {
+  int n = 0;
+  for (const auto& g : grain_pool_)
+    if (g.active) n++;
+  return n;
 }
 
 StereoVal GranularEngine::SumGrains() {
@@ -110,6 +123,15 @@ void GranularEngine::SetSpray(int spray_frames) {
 
 void GranularEngine::SetFudge(int fudge) {
   quasi_grain_fudge_ = fudge;
+}
+
+void GranularEngine::SetGrainDurationFrames(int frames) {
+  grain_duration_frames_ = std::max(1, frames);
+  RecomputeSpacing();
+}
+
+void GranularEngine::SetAttackSkew(double skew) {
+  attack_skew_ = std::max(0.01, std::min(0.99, skew));
 }
 
 void GranularEngine::RecomputeSpacing() {

@@ -1,6 +1,7 @@
 #include <audioutils.h>
 #include <grains.h>
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 
@@ -37,10 +38,13 @@ void SoundGrainSample::Initialize(SoundGrainParams params) {
   overlap_fraction = params.overlap_fraction;
   gain = params.gain;
   distortion = params.distortion;
+  attack_skew = std::max(0.01, std::min(0.99, params.attack_skew));
   audiobuffer_cur_pos = params.starting_idx;
   if (reverse_mode) {
-    audiobuffer_cur_pos =
-        params.starting_idx + (grain_len_frames * audiobuffer_num_channels) - 1;
+    // Start on the last frame's first channel; "- 1" landed on the right
+    // channel of a stereo buffer and swapped L/R for the whole grain.
+    audiobuffer_cur_pos = params.starting_idx +
+                          ((grain_len_frames - 1) * audiobuffer_num_channels);
     incr = -1.0;
   }
 
@@ -98,13 +102,24 @@ StereoVal SoundGrainSample::Generate() {
     double t = static_cast<double>(grain_frame_counter) / grain_len_frames;
     double env = 1.0;
     if (envelope_shape == 1) {
-      env = 0.5 * (1.0 - std::cos(2.0 * M_PI * t));
+      if (attack_skew == 0.5) {
+        env = 0.5 * (1.0 - std::cos(2.0 * M_PI * t));
+      } else if (t < attack_skew) {
+        env = 0.5 * (1.0 - std::cos(M_PI * t / attack_skew));
+      } else {
+        env = 0.5 *
+              (1.0 + std::cos(M_PI * (t - attack_skew) / (1.0 - attack_skew)));
+      }
     } else {
       double f = (overlap_fraction > 0.0) ? overlap_fraction : 0.0;
-      if (f > 0.0 && t < f) {
-        env = 0.5 * (1.0 - std::cos(M_PI * t / f));
-      } else if (f > 0.0 && t > 1.0 - f) {
-        env = 0.5 * (1.0 + std::cos(M_PI * (t - (1.0 - f)) / f));
+      // Split the 2f of ramp time between attack and release by the skew;
+      // at the default 0.5 both are f, as before.
+      double fa = 2.0 * f * attack_skew;
+      double fr = 2.0 * f * (1.0 - attack_skew);
+      if (fa > 0.0 && t < fa) {
+        env = 0.5 * (1.0 - std::cos(M_PI * t / fa));
+      } else if (fr > 0.0 && t > 1.0 - fr) {
+        env = 0.5 * (1.0 + std::cos(M_PI * (t - (1.0 - fr)) / fr));
       }
     }
     out.left *= env * gain;

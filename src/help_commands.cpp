@@ -78,7 +78,7 @@ static const std::vector<CommandHelp> kCommands = {
      "set dx:cutoff scale(signal_from(ph), 0, 1, 200, 8000);"},
 
     // ─── Random / generative ─────────────────────────────────────────────
-    {"rand", "Random", "rand() | rand(n) | rand(arr) | rand(gen)",
+    {"rand", "Random", "rand() | rand(n) | rand(arr) | rand(gen) | rand(drums, \"part\")",
      "Random value; what it returns depends on the argument.",
      "rand()     float 0..1\n"
      "rand(1)    float 0..1\n"
@@ -88,8 +88,12 @@ static const std::vector<CommandHelp> kCommands = {
      "           follows FM rules: a pluck, keys, pad, bass or bell type;\n"
      "           op1 plays the note; modulators are never slower than op1\n"
      "           (attack, decay, release) and always loud enough to hear.\n"
-     "           info(dx) shows which type it picked.",
-     "note_on(dx, rand(notes));"},
+     "           info(dx) shows which type it picked.\n"
+     "           On a drumsynth every voice gets a new sound in ranges\n"
+     "           that suit it; volume, pan and delay are kept.\n"
+     "rand(drums, \"sd\")  re-rolls one drum voice only:\n"
+     "           bd sd hh oh cp fm1 fm2 fm3 lz",
+     "note_on(dx, rand(notes));\nrand(drums, \"hh\");"},
     {"rand_array", "Random", "rand_array(length, low, high)",
      "Array of random whole numbers from low to high (inclusive).", "", "rand_array(16, 48, 60)"},
     {"rand_steps", "Random", "rand_steps(length, hits)",

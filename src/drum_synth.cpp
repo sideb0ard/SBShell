@@ -1,7 +1,9 @@
+#include <drum_randomizer.h>
 #include <drum_synth.h>
 
 #include <fstream>
 #include <iostream>
+#include <random>
 #include <sstream>
 
 #include "midi_freq_table.h"
@@ -978,13 +980,10 @@ void DrumSynth::Update() {
 
   cp_->dca_.m_amplitude_control = settings_.cp.vol;
   cp_->dca_.m_pan_control = settings_.cp.pan;
-  cp_->voices_[0].noise->m_amplitude = settings_.cp.nvol;
   cp_->voices_[0].noise_eg.SetAttackTimeMsec(settings_.cp.nattack);
   cp_->voices_[0].noise_eg.SetDecayTimeMsec(settings_.cp.ndecay);
-  cp_->voices_[0].noise_filter->SetFcControl(settings_.cp.tone);
-  cp_->voices_[0].noise_filter->SetQControlGUI(settings_.cp.fq);
-  cp_->voices_[0].lfo->m_waveform = settings_.cp.lfo_type;
-  cp_->voices_[0].lfo->m_osc_fo = settings_.cp.lfo_rate;
+  cp_->SetVoiceSound(settings_.cp.nvol, settings_.cp.tone, settings_.cp.fq,
+                     settings_.cp.lfo_type, settings_.cp.lfo_rate);
   cp_->eg_.SetAttackTimeMsec(settings_.cp.eg_attack);
   cp_->eg_.SetDecayTimeMsec(settings_.cp.eg_decay);
   cp_->eg_.SetSustainLevel(settings_.cp.eg_sustain);
@@ -1076,7 +1075,23 @@ void DrumSynth::PrintSettings(DrumSettings settingz) {
   std::cout << "AAIIGht, settings for" << settingz.name << std::endl;
 }
 
-void DrumSynth::Randomize() {}
+namespace {
+std::mt19937 &DrumRng() {
+  static thread_local std::mt19937 rng(static_cast<unsigned>(rand()));
+  return rng;
+}
+}  // namespace
+
+void DrumSynth::Randomize() {
+  drum_randomizer::RandomizeKit(settings_, DrumRng());
+  Update();
+}
+
+bool DrumSynth::RandomizePart(const std::string &part) {
+  if (!drum_randomizer::RandomizePart(settings_, part, DrumRng())) return false;
+  Update();
+  return true;
+}
 
 void DrumSynth::LoadPreset(std::string name,
                            std::map<std::string, double> preset_vals) {

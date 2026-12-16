@@ -123,6 +123,7 @@ class Parser {
   std::shared_ptr<ast::Expression> ParseSampleExpression();
   std::shared_ptr<ast::Expression> ParseGranularExpression();
   std::shared_ptr<ast::Expression> ParseImageSounderExpression();
+  std::shared_ptr<ast::Expression> ParseCloudExpression();
   ast::TimingEventType ParseTimingEventLiteral();
 
   std::shared_ptr<ast::Expression> ParseCallExpression(

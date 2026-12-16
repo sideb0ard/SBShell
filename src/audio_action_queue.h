@@ -96,6 +96,9 @@ struct AudioActionItem {
 
   // UPDATE varz
   int fx_id{0};
+  // set x:buf[N]:param — buffer index. Kept apart from fx_id so a buffer
+  // param never lands on an effect that happens to sit in slot N.
+  int buf_id{-1};
   std::string param_name{};
   std::string param_val{0};
 
