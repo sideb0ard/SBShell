@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "filebuffer.h"
@@ -42,7 +43,7 @@ class GrainCloud : public SoundGenerator {
   // add_buf(c, file) — loads the second sample; ignored once both are full.
   void AddBuffer(std::unique_ptr<FileBuffer> fb) override;
   // Params, playheads, notes and live grain positions for jsEQ's cloud tab.
-  std::string StateJson(bool include_waveform) override;
+  void CaptureUi(UiState& out, bool include_waveform) override;
 
   void Start() override;
   void Stop() override;
@@ -87,18 +88,31 @@ class GrainCloud : public SoundGenerator {
   };
 
   // One loaded sample with its own playhead and tuning.
+  static constexpr double kDefaultRoot = 60.0;  // C4, without a detected pitch
   struct Source {
     std::unique_ptr<FileBuffer> fb;
     double pos{0.0};   // playhead, 0–1 of the sample
     double scan{0.0};  // playhead drift: 1 = real-time, <0 backwards
     double playhead_frames{0.0};
     double tune{0.0};  // semitones; fractions for fine tuning
+    // The MIDI note this sample sounds at: a played note shifts it by
+    // (note - root). Fractional, so a detected root also corrects cents.
+    double root{kDefaultRoot};
   };
+  // Sets src.root to its detected pitch, or kDefaultRoot without one.
+  static void UseDetectedRoot(Source& src);
+  // The pitch guess made when the sample was loaded, or null. Read straight
+  // from the FileBuffer: copying it would allocate (it holds a vector), and
+  // AddBuffer runs on the audio thread.
+  static const PitchGuess* Guess(const Source& src);
+  void InitSource(Source& src, std::unique_ptr<FileBuffer> fb);
+  static std::string RootString(const Source& src);
 
   void Init();
   static int Frames(const Source& src);
   bool SetSourceParam(Source& src, const std::string& name, double val);
-  void LaunchFromSource(int idx, double semis, double gain, int64_t now);
+  // note < 0: the drone, at each sample's own pitch.
+  void LaunchFromSource(int idx, double note, double gain, int64_t now);
   void FireGrain(int64_t now);
   double NoteLevel(const Note& n, int64_t now) const;
   void ReleaseNote(Note& n, int64_t now);
@@ -120,10 +134,9 @@ class GrainCloud : public SoundGenerator {
   double grain_ms_{100.0};  // grain length
   double spray_ms_{0.0};
   double pitch_{1.0};  // global ratio; negative plays grains backwards
-  int root_{60};       // MIDI note that plays the sample's own pitch
   int arp_{0};         // 0 as played, 1 up, 2 down, 3 random
   bool hold_{false};   // latch notes after NoteOff
-  bool drone_{false};  // with no notes, play the root
+  bool drone_{false};  // with no notes, play each sample at its own pitch
   double attack_ms_{10.0};
   double release_ms_{300.0};
   double lfo_depth_{0.0};  // max offset from playhead, % of sample

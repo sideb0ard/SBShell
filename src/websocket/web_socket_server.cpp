@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
@@ -325,13 +326,20 @@ bool WebsocketServer::doHandshake(int fd) {
   if (n <= 0) return false;
 
   std::string req(buf, n);
-  const std::string key_header = "Sec-WebSocket-Key: ";
-  auto pos = req.find(key_header);
+  // Header names are case-insensitive (Node sends "sec-websocket-key").
+  std::string lower = req;
+  std::transform(lower.begin(), lower.end(), lower.begin(),
+                 [](unsigned char c) { return std::tolower(c); });
+  const std::string key_header = "sec-websocket-key:";
+  auto pos = lower.find(key_header);
   if (pos == std::string::npos) return false;
   pos += key_header.size();
   auto end = req.find("\r\n", pos);
   if (end == std::string::npos) return false;
   std::string key = req.substr(pos, end - pos);
+  // Trim the optional whitespace around the value.
+  key.erase(0, key.find_first_not_of(" \t"));
+  key.erase(key.find_last_not_of(" \t") + 1);
 
   std::string response =
       "HTTP/1.1 101 Switching Protocols\r\n"

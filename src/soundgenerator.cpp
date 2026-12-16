@@ -93,10 +93,9 @@ double SoundGenerator::GetPan() {
   return pan;
 }
 
-std::string SoundGenerator::StateJson(bool /*include_waveform*/) {
-  std::ostringstream js;
-  js << "{\"params\":{\"volume\":" << volume << ",\"pan\":" << pan << "}}";
-  return js.str();
+void SoundGenerator::CaptureUi(UiState& out, bool /*include_waveform*/) {
+  out.AddParam("volume", volume);
+  out.AddParam("pan", pan);
 }
 
 void SoundGenerator::SetPan(double val) {
@@ -115,7 +114,7 @@ void SoundGenerator::AddFx(std::shared_ptr<Fx> f) {
 
 void SoundGenerator::ClearFx() {
   std::unique_lock<std::shared_mutex> lock(effects_mutex_);
-  for (auto &f : effects_) f.reset();
+  for (auto& f : effects_) f.reset();
   effects_num = 0;
 }
 

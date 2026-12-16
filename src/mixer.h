@@ -11,6 +11,7 @@
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <shared_mutex>
 #include <unordered_map>
@@ -33,6 +34,7 @@ class Link;
 #include "fx/master_compressor.h"
 #include "soundgenerator.h"
 #include "subsynth.h"
+#include "websocket/ui_state_sender.h"
 #include "websocket/web_socket_server.h"
 #include "xfader.h"
 
@@ -134,7 +136,12 @@ struct Mixer {
   std::array<CachedSgStatus, MAX_NUM_SOUND_GENERATORS> cached_sg_status_{};
   std::atomic<int> cached_sg_count_{0};
   mutable std::mutex cached_status_mutex_;  // Light lock for string copies
-  void UpdateCachedStatus();                // Called from audio thread
+  // Audio-thread copies of global_env's generator names and variable
+  // listing (see RefreshEnvCache). Only the audio thread touches these.
+  std::map<int, std::string> env_gens_by_id_;
+  std::map<std::string, int> env_gens_by_name_;
+  std::string env_vars_debug_;
+  void UpdateCachedStatus();  // Called from audio thread
 
   std::array<std::shared_ptr<Fx>, kMixerNumSendFx> fx_;
   // On the final mix, after the send FX returns and before master volume.
@@ -200,6 +207,7 @@ struct Mixer {
   std::unordered_map<int, std::string> midi_mapped_controls_ = {};
 
   WebsocketServer *websocket_server_{nullptr};
+  SBAudio::UiStateSender *ui_sender_{nullptr};
 
   // On-demand snapshot of a source's last snapshot_len_ samples. A source is
   // a generator id, or kMixSource for the final mix. A caller thread sets
@@ -252,6 +260,10 @@ struct Mixer {
 
   void Ps(bool all);
 
+  // Refreshes the cached generator names from global_env if its lock is free
+  // right now; otherwise the last names are kept. Never blocks.
+  // Audio thread only.
+  void RefreshEnvCache();
   std::string StatusEnv();
   std::string StatusMixr();
   std::string StatusProcz(bool all = false);
@@ -549,8 +561,13 @@ struct Mixer {
   }
   // e.g. "websocket port 8080: audio stream on, 1 client connected"
   std::string WebsocketStatus();
-  // Answers a websocket client's "list" / "state" query (audio thread).
+  // Answers a websocket client's "list" / "state" query (audio thread): only
+  // copies state into a UiState slot; ui_sender_'s thread makes the JSON and
+  // sends it.
   void HandleWsQuery(const AudioActionItem &action);
+  void SetUiStateSender(SBAudio::UiStateSender *sender) {
+    ui_sender_ = sender;
+  }
 };
 
 #endif  // MIXER_H

@@ -6,7 +6,6 @@
 #include <cmath>
 #include <iomanip>
 #include <iostream>
-#include <nlohmann/json.hpp>
 #include <sstream>
 
 #include "defjams.h"
@@ -32,15 +31,36 @@ double Clamp(double v, double lo, double hi) {
 }  // namespace
 
 GrainCloud::GrainCloud(std::string filename) {
-  sources_[0].fb = std::make_unique<FileBuffer>(filename);
+  // Built by cloud() on the interpreter thread: time to guess the pitch.
+  auto fb = std::make_unique<FileBuffer>(filename);
+  fb->DetectPitch();
+  InitSource(sources_[0], std::move(fb));
   num_sources_ = 1;
   Init();
 }
 
 GrainCloud::GrainCloud(std::unique_ptr<FileBuffer> fb) {
-  sources_[0].fb = std::move(fb);
+  InitSource(sources_[0], std::move(fb));
   num_sources_ = 1;
   Init();
+}
+
+const PitchGuess* GrainCloud::Guess(const Source& src) {
+  if (!src.fb || !src.fb->pitch_guess_) return nullptr;
+  return &*src.fb->pitch_guess_;
+}
+
+void GrainCloud::UseDetectedRoot(Source& src) {
+  const PitchGuess* g = Guess(src);
+  src.root = (g && g->found) ? g->midi : kDefaultRoot;
+}
+
+// Uses the buffer's pitch guess if whoever loaded it made one; never detects
+// here, since AddBuffer runs on the audio thread.
+void GrainCloud::InitSource(Source& src, std::unique_ptr<FileBuffer> fb) {
+  src = Source{};
+  src.fb = std::move(fb);
+  UseDetectedRoot(src);
 }
 
 void GrainCloud::AddBuffer(std::unique_ptr<FileBuffer> fb) {
@@ -50,8 +70,7 @@ void GrainCloud::AddBuffer(std::unique_ptr<FileBuffer> fb) {
     return;
   }
   Source& src = sources_[num_sources_];
-  src = Source{};
-  src.fb = std::move(fb);
+  InitSource(src, std::move(fb));
   // Start where sample 0's playhead is set, so `set c:pos` before add_buf
   // means the same thing for both.
   src.pos = sources_[0].pos;
@@ -76,6 +95,12 @@ bool GrainCloud::SetSourceParam(Source& src, const std::string& name,
     src.scan = Clamp(val, -8.0, 8.0);
   } else if (name == "tune") {
     src.tune = Clamp(val, -48.0, 48.0);
+  } else if (name == "root") {
+    // A negative root goes back to the detected one.
+    if (val < 0)
+      UseDetectedRoot(src);
+    else
+      src.root = Clamp(val, 0.0, 127.0);
   } else if (name == "gain" || name == "distortion" || name == "distort") {
     if (src.fb) src.fb->SetParam(name, val);
   } else {
@@ -202,9 +227,10 @@ double GrainCloud::LfoValue() const {
   }
 }
 
-void GrainCloud::LaunchFromSource(int idx, double semis, double gain,
+void GrainCloud::LaunchFromSource(int idx, double note, double gain,
                                   int64_t now) {
   Source& src = sources_[idx];
+  const double semis = note < 0 ? 0.0 : note - src.root;
   const int frames = Frames(src);
   if (frames <= 0) return;
   std::vector<double>* buf = src.fb->GetAudioBuffer();
@@ -235,7 +261,7 @@ void GrainCloud::FireGrain(int64_t now) {
   for (const auto& n : notes_)
     if (n.used) live[num_live++] = &n;
 
-  double semis = 0.0;
+  double note = -1.0;  // the drone, unless a note is sounding
   double gain = 1.0;
   if (num_live > 0) {
     auto first = live.begin();
@@ -253,7 +279,7 @@ void GrainCloud::FireGrain(int64_t now) {
     int pick = (arp_ == 3) ? rand() % num_live : (int)(arp_step_ % num_live);
     arp_step_++;
     const Note* n = live[pick];
-    semis = n->midi - root_;
+    note = n->midi;
     // A grain's gain is fixed at launch, so judge the note envelope at the
     // grain's middle: otherwise the first grain after NoteOn lands at ~0.
     int64_t mid = now + engine_.grain_duration_frames() / 2;
@@ -264,17 +290,17 @@ void GrainCloud::FireGrain(int64_t now) {
   }
 
   if (num_sources_ < 2) {
-    LaunchFromSource(0, semis, gain, now);
+    LaunchFromSource(0, note, gain, now);
   } else if (xmode_ == 1) {
     // scatter: each grain comes from one sample, weighted by xfade
     int idx = ((double)rand() / ((double)RAND_MAX + 1.0)) < xfade_ ? 1 : 0;
-    LaunchFromSource(idx, semis, gain, now);
+    LaunchFromSource(idx, note, gain, now);
   } else {
     // mix: a grain from each sample, constant-power crossfade
     double g0 = std::cos(xfade_ * M_PI * 0.5);
     double g1 = std::sin(xfade_ * M_PI * 0.5);
-    if (g0 > 1e-3) LaunchFromSource(0, semis, gain * g0, now);
-    if (g1 > 1e-3) LaunchFromSource(1, semis, gain * g1, now);
+    if (g0 > 1e-3) LaunchFromSource(0, note, gain * g0, now);
+    if (g1 > 1e-3) LaunchFromSource(1, note, gain * g1, now);
   }
 }
 
@@ -356,8 +382,8 @@ void GrainCloud::SetParam(std::string name, double val) {
   if (name == "active" || name == "on") {
     Start();
   } else if (name == "pos" || name == "idx" || name == "scan" ||
-             name == "tune" || name == "gain" || name == "distortion" ||
-             name == "distort") {
+             name == "tune" || name == "root" || name == "gain" ||
+             name == "distortion" || name == "distort") {
     // Without buf[N], per-sample params apply to every sample.
     for (int i = 0; i < num_sources_; i++)
       SetSourceParam(sources_[i], name, val);
@@ -383,8 +409,6 @@ void GrainCloud::SetParam(std::string name, double val) {
     engine_.SetSpray(spray_ms_ / 1000.0 * SAMPLE_RATE);
   } else if (name == "pitch") {
     pitch_ = Clamp(val, -4.0, 4.0);
-  } else if (name == "root") {
-    root_ = (int)Clamp(val, 0, 127);
   } else if (name == "arp") {
     arp_ = (int)Clamp(val, 0, 3);
   } else if (name == "hold") {
@@ -410,56 +434,64 @@ void GrainCloud::SetParam(std::string name, double val) {
 
 // ── websocket state ───────────────────────────────────────────────────────
 
-std::string GrainCloud::StateJson(bool include_waveform) {
-  using nlohmann::json;
-  json params = {
-      {"volume", volume},
-      {"pan", pan},
-      {"rate", rate_},
-      {"sync", sync_},
-      {"grain_ms", grain_ms_},
-      {"grain_env", engine_.envelope_shape()},
-      {"grain_attack", engine_.attack_skew()},
-      {"grain_ramp", engine_.grain_overlap()},
-      {"spray", spray_ms_},
-      {"pitch", pitch_},
-      {"root", root_},
-      {"arp", arp_},
-      {"hold", hold_ ? 1 : 0},
-      {"drone", drone_ ? 1 : 0},
-      {"attack", attack_ms_},
-      {"release", release_ms_},
-      {"lfo_depth", lfo_depth_},
-      {"lfo_rate", lfo_rate_},
-      {"lfo_shape", lfo_shape_},
-      {"xfade", xfade_},
-      {"xmode", xmode_},
-  };
+// Audio thread: no allocation. Names are string literals, the file name is
+// copied into a char array, and everything else is numbers.
+void GrainCloud::CaptureUi(UiState& out, bool include_waveform) {
+  out.AddParam("volume", volume);
+  out.AddParam("pan", pan);
+  out.AddParam("rate", rate_);
+  out.AddParam("sync", sync_);
+  out.AddParam("grain_ms", grain_ms_);
+  out.AddParam("grain_env", engine_.envelope_shape());
+  out.AddParam("grain_attack", engine_.attack_skew());
+  out.AddParam("grain_ramp", engine_.grain_overlap());
+  out.AddParam("spray", spray_ms_);
+  out.AddParam("pitch", pitch_);
+  out.AddParam("arp", arp_);
+  out.AddParam("hold", hold_ ? 1 : 0);
+  out.AddParam("drone", drone_ ? 1 : 0);
+  out.AddParam("attack", attack_ms_);
+  out.AddParam("release", release_ms_);
+  out.AddParam("lfo_depth", lfo_depth_);
+  out.AddParam("lfo_rate", lfo_rate_);
+  out.AddParam("lfo_shape", lfo_shape_);
+  out.AddParam("xfade", xfade_);
+  out.AddParam("xmode", xmode_);
 
-  json bufs = json::array();
+  out.detailed = true;
   for (int i = 0; i < num_sources_; i++) {
     const Source& src = sources_[i];
+    UiState::Buf* b = out.AddBuf();
+    if (!b) break;
     const int frames = Frames(src);
-    json b = {
-        {"file", src.fb ? BaseName(src.fb->filename_) : ""},
-        {"pos", src.pos * 100.0},
-        {"scan", src.scan},
-        {"tune", src.tune},
-        {"gain", src.fb ? src.fb->gain_ : 0.0},
-        {"distortion", src.fb ? src.fb->distortion_ : 0.0},
-        {"playhead", frames > 0 ? src.playhead_frames / frames : 0.0},
-        {"seconds", (double)frames / SAMPLE_RATE},
-    };
-    if (include_waveform && src.fb) b["waveform"] = src.fb->overview_;
-    bufs.push_back(std::move(b));
+    if (src.fb) UiState::SetBufFile(*b, src.fb->filename_);
+    UiState::AddBufParam(*b, "pos", src.pos * 100.0);
+    UiState::AddBufParam(*b, "scan", src.scan);
+    UiState::AddBufParam(*b, "tune", src.tune);
+    UiState::AddBufParam(*b, "gain", src.fb ? src.fb->gain_ : 0.0);
+    UiState::AddBufParam(*b, "distortion", src.fb ? src.fb->distortion_ : 0.0);
+    UiState::AddBufParam(*b, "playhead",
+                         frames > 0 ? src.playhead_frames / frames : 0.0);
+    UiState::AddBufParam(*b, "seconds", (double)frames / SAMPLE_RATE);
+    UiState::AddBufParam(*b, "root", src.root);
+    if (const PitchGuess* guess = Guess(src); guess && guess->found) {
+      b->has_detected = true;
+      b->detected_midi = guess->midi;
+      b->detected_confidence = guess->confidence;
+      b->detected_method =
+          guess->method == PitchGuess::Method::kChord ? "chord" : "pitch";
+    }
+    if (include_waveform && src.fb) {
+      const auto& ov = src.fb->overview_;
+      const int n = std::min((int)ov.size(), UiState::kMaxWaveform);
+      std::copy(ov.begin(), ov.begin() + n, b->waveform.begin());
+      b->waveform_len = n;
+    }
   }
 
-  json notes = json::array();
   for (const auto& n : notes_)
-    if (n.used) notes.push_back({n.midi, n.off_sample >= 0 ? 1 : 0});
+    if (n.used) out.AddNote(n.midi, n.off_sample >= 0);
 
-  // Each live grain: [buf, position 0-1, progress 0-1, gain].
-  json grains = json::array();
   for (const auto& g : engine_.grains()) {
     if (!g.active || !g.audio_buffer || g.audio_buffer->empty()) continue;
     int src_idx = -1;
@@ -473,23 +505,45 @@ std::string GrainCloud::StateJson(bool include_waveform) {
     double progress = g.grain_len_frames > 0
                           ? (double)g.grain_frame_counter / g.grain_len_frames
                           : 0.0;
-    grains.push_back({src_idx, p / size, std::min(1.0, progress), g.gain});
+    out.AddGrain(src_idx, p / size, std::min(1.0, progress), g.gain,
+                 g.pitch_ratio);
   }
 
-  json state = {
-      {"params", params},
-      {"bufs", bufs},
-      {"notes", notes},
-      {"grains", grains},
-      {"lfo", lfo_depth_ > 0.0 ? LfoValue() * lfo_depth_ / 100.0 : 0.0},
-      {"active", active},
-      {"max_grains", engine_.max_grains()},
-      {"skipped", grains_skipped_},
-  };
-  return state.dump();
+  out.active = active;
+  out.AddExtra("lfo", lfo_depth_ > 0.0 ? LfoValue() * lfo_depth_ / 100.0 : 0.0);
+  out.AddExtra("max_grains", engine_.max_grains());
+  out.AddExtra("skipped", (double)grains_skipped_);
 }
 
 // ── display ───────────────────────────────────────────────────────────────
+
+namespace {
+const char* const kNoteNames[] = {"C",  "C#", "D",  "D#", "E",  "F",
+                                  "F#", "G",  "G#", "A",  "A#", "B"};
+
+// "A1+29c": nearest note name and octave, plus cents if not in tune.
+std::string NoteString(double midi) {
+  const int n = (int)std::lround(midi);
+  const int cents = (int)std::lround((midi - n) * 100.0);
+  std::string s = std::string(kNoteNames[((n % 12) + 12) % 12]) +
+                  std::to_string(n / 12 - 1);
+  if (cents != 0) s += (cents > 0 ? "+" : "") + std::to_string(cents) + "c";
+  return s;
+}
+}  // namespace
+
+std::string GrainCloud::RootString(const Source& src) {
+  std::string s = NoteString(src.root);
+  const PitchGuess* guess = Guess(src);
+  if (guess && guess->found && std::abs(src.root - guess->midi) < 1e-9) {
+    s += "(detected " +
+         std::to_string((int)std::lround(guess->confidence * 100)) + "%" +
+         (guess->method == PitchGuess::Method::kChord ? " chord" : "") + ")";
+  } else if (guess && !guess->found && src.root == kDefaultRoot) {
+    s += "(no pitch found)";
+  }
+  return s;
+}
 
 std::string GrainCloud::Status() {
   std::stringstream ss;
@@ -521,8 +575,8 @@ std::string GrainCloud::Info() {
     ss << ANSI_COLOR_WHITE << "buf[" << i << "] "
        << (src.fb ? BaseName(src.fb->filename_) : "") << ANSI_COLOR_RESET
        << "  pos:" << src.pos * 100 << " scan:" << src.scan
-       << " tune:" << src.tune << std::setprecision(2)
-       << " gain:" << (src.fb ? src.fb->gain_ : 0.0)
+       << " tune:" << src.tune << " root:" << RootString(src)
+       << std::setprecision(2) << " gain:" << (src.fb ? src.fb->gain_ : 0.0)
        << " distortion:" << (src.fb ? src.fb->distortion_ : 0.0)
        << std::setprecision(1);
     if (Frames(src) == 0)
@@ -542,9 +596,8 @@ std::string GrainCloud::Info() {
      << " grain_ramp:" << engine_.grain_overlap() << std::setprecision(1)
      << " spray:" << spray_ms_ << "\n";
   ss << "pitch:" << std::setprecision(2) << pitch_ << std::setprecision(1)
-     << " root:" << root_ << " arp:" << kArpNames[arp_] << " hold:" << hold_
-     << " drone:" << drone_ << " attack:" << attack_ms_
-     << " release:" << release_ms_ << "\n";
+     << " arp:" << kArpNames[arp_] << " hold:" << hold_ << " drone:" << drone_
+     << " attack:" << attack_ms_ << " release:" << release_ms_ << "\n";
   ss << "lfo_depth:" << lfo_depth_ << " lfo_rate:" << std::setprecision(2)
      << lfo_rate_ << " lfo_shape:" << kLfoShapeNames[lfo_shape_] << "\n";
   ss << std::defaultfloat;

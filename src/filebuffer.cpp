@@ -4,6 +4,7 @@
 #include <cmath>
 #include <iostream>
 
+#include "defjams.h"
 #include "utils.h"
 
 namespace SBAudio {
@@ -15,6 +16,11 @@ void FileBuffer::ImportFile(std::string filename) {
   num_channels_ = deetz.num_channels;
   SetLoopLen(1);
   ComputeOverview();
+}
+
+void FileBuffer::DetectPitch() {
+  pitch_guess_ =
+      SBAudio::DetectPitch(audio_buffer_, num_channels_, SAMPLE_RATE);
 }
 
 void FileBuffer::ComputeOverview() {

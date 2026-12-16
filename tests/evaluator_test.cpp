@@ -14,15 +14,18 @@
 
 #include "audio_action_queue.h"
 #include "filereader.hpp"
+#include "grain_cloud.h"
 #include "gtest/gtest.h"
 #include "interpreter/lexer.hpp"
 #include "interpreter/object.hpp"
 #include "interpreter/parser.hpp"
 #include "interpreter/token.hpp"
+#include "mixer.h"
 #include "tsqueue.hpp"
 
 extern Tsqueue<std::unique_ptr<AudioActionItem>> audio_queue;
 extern Tsqueue<int> audio_reply_queue;
+extern std::unique_ptr<Mixer> global_mixr;
 
 namespace {
 
@@ -867,6 +870,45 @@ TEST_F(EvaluatorTest, CloudCreatesGrainCloudGenerator) {
   ASSERT_NE(c, nullptr);
   EXPECT_STREQ(c->Type().c_str(), object::CLOUD_OBJ);
   EXPECT_TRUE(object::IsSoundGenerator(c->Type()));
+}
+
+TEST_F(EvaluatorTest, AddBufRefusesThirdCloudSampleBeforeLoadingIt) {
+  while (audio_queue.try_pop()) {
+  }
+  // add_buf checks the mixer knows the generator: give it one with id 0.
+  global_mixr = std::make_unique<Mixer>();
+  global_mixr->AddSoundGenerator(std::make_unique<SBAudio::GrainCloud>(
+      std::make_unique<SBAudio::FileBuffer>()));
+  // That queued reply 0, which cloud() below takes as its id.
+
+  auto env = std::make_shared<object::Environment>();
+  auto run = [&](const std::string &code) {
+    auto lex = std::make_unique<lexer::Lexer>(code);
+    auto parsley = std::make_unique<parser::Parser>(std::move(lex));
+    auto program = parsley->ParseProgram();
+    return evaluator::Eval(program, env);
+  };
+  run("let c = cloud(drones/no_such_file.aiff);");
+  auto add = audio_queue.try_pop();
+  ASSERT_TRUE(add.has_value());
+  EXPECT_EQ(add.value()->type, AudioAction::ADD);
+
+  run("add_buf(c, \"drones/no_such_b.aiff\");");
+  auto second = audio_queue.try_pop();
+  ASSERT_TRUE(second.has_value());
+  EXPECT_EQ(second.value()->type, AudioAction::ADD_BUFFER);
+  EXPECT_NE(second.value()->fb, nullptr);
+
+  // The third is refused here, on the interpreter thread: nothing reaches
+  // the audio thread, so it never has a buffer to throw away.
+  auto result = run("add_buf(c, \"drones/no_such_c.aiff\");");
+  ASSERT_NE(result, nullptr);
+  EXPECT_EQ(result->Type(), "ERROR");
+  EXPECT_NE(result->Inspect().find("at most 2 samples"), std::string::npos)
+      << result->Inspect();
+  EXPECT_FALSE(audio_queue.try_pop().has_value());
+
+  global_mixr.reset();
 }
 
 TEST_F(EvaluatorTest, SetBufParamUsesBufIdNotFxSlot) {

@@ -7,6 +7,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "defjams.h"
@@ -224,12 +225,23 @@ class Error : public Object {
   std::string Inspect() override;
 };
 
+// Used from several threads at once: the eval thread defines variables, the
+// process thread reads and updates them while running patterns, and the audio
+// thread lists generator names (ps, the websocket UI). Every access to store_
+// takes mutex_. Lookups return shared_ptrs, so an object stays alive after it
+// is replaced; the objects themselves are not protected by this lock.
+//
+// The audio thread must never wait for the lock: it uses the Try* functions,
+// which give up at once if another thread holds it, and keeps its own copy of
+// the last result to fall back on.
 class Environment {
  public:
   Environment() = default;
   explicit Environment(std::shared_ptr<Environment> outer_env)
       : outer_env_{outer_env} {};
   ~Environment() = default;
+  Environment(const Environment &) = delete;
+  Environment &operator=(const Environment &) = delete;
   std::shared_ptr<Object> Get(std::string key);
   std::shared_ptr<Object> Set(std::string key, std::shared_ptr<Object> val,
                               bool create = true);
@@ -238,9 +250,25 @@ class Environment {
   std::map<std::string, int> GetSoundGeneratorsByName();
   std::map<int, std::string> GetSoundGeneratorsById();
 
+  // Never block. If the lock is free, fill the outputs (either may be null)
+  // and return true; otherwise leave them untouched and return false.
+  bool TryGetSoundGenerators(std::map<int, std::string> *by_id,
+                             std::map<std::string, int> *by_name) const;
+  bool TryDebug(std::string *out) const;
+
  private:
+  // Callers must hold mutex_.
+  std::string DebugLocked() const;
+  void SoundGeneratorsLocked(std::map<int, std::string> *by_id,
+                             std::map<std::string, int> *by_name) const;
+
+  using Entries = std::vector<std::pair<std::string, std::shared_ptr<Object>>>;
+  // A copy of store_, taken under the lock (for ListFuncsAndGen, which sorts).
+  Entries Snapshot() const;
+
+  mutable std::mutex mutex_;
   std::unordered_map<std::string, std::shared_ptr<Object>> store_;
-  std::shared_ptr<Environment> outer_env_{nullptr};
+  const std::shared_ptr<Environment> outer_env_{nullptr};
 };
 
 /////////////////////////////////////////////////
@@ -474,6 +502,11 @@ class GrainCloud : public SoundGenerator {
   std::string Inspect() override {
     return "GrainCloud: " + path_;
   }
+  // Samples handed to the audio side so far (cloud() gives the first).
+  // Counted here, on the interpreter thread, so add_buf can refuse one the
+  // cloud has no room for before loading it: otherwise the audio thread
+  // would have to free it.
+  int num_bufs_{1};
 
  private:
   std::string path_;

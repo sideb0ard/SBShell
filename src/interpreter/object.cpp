@@ -11,6 +11,7 @@
 #include <utils.h>
 #include <wavsynth.h>
 
+#include <algorithm>
 #include <interpreter/object.hpp>
 #include <iostream>
 #include <memory>
@@ -443,20 +444,24 @@ std::string Array::Inspect() {
   return return_val.str();
 }
 
+Environment::Entries Environment::Snapshot() const {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return Entries(store_.begin(), store_.end());
+}
+
 std::string Environment::ListFuncsAndGen() {
   std::stringstream ss;
 
-  // keys
-  std::vector<std::string> keys;
-  for (const auto &it : store_) {
+  Entries entries;
+  for (auto &it : Snapshot()) {
     if (it.second->Type() == "FUNCTION" || it.second->Type() == "COMPUTATION")
-      keys.push_back(it.first);
+      entries.push_back(std::move(it));
   }
 
-  std::sort(keys.begin(), keys.end());
+  std::sort(entries.begin(), entries.end(),
+            [](const auto &a, const auto &b) { return a.first < b.first; });
 
-  for (const auto &key : keys) {
-    auto funk = store_[key];
+  for (const auto &[key, funk] : entries) {
     if (funk->Type() == "FUNCTION") {
       ss << ANSI_COLOR_WHITE << key << COOL_COLOR_PINK << " = fn()"
          << std::endl;
@@ -468,7 +473,7 @@ std::string Environment::ListFuncsAndGen() {
   ss << ANSI_COLOR_RESET;
   return ss.str();
 }
-std::string Environment::Debug() {
+std::string Environment::DebugLocked() const {
   std::stringstream ss;
   for (const auto &it : store_) {
     if (IsSoundGenerator(it.second->Type())) {
@@ -489,38 +494,70 @@ std::string Environment::Debug() {
   return ss.str();
 }
 
+void Environment::SoundGeneratorsLocked(
+    std::map<int, std::string> *by_id,
+    std::map<std::string, int> *by_name) const {
+  for (const auto &it : store_) {
+    if (!IsSoundGenerator(it.second->Type())) continue;
+    // A plain dynamic_cast: no shared_ptr copy, so nothing here can end up
+    // owning (and later destroying) an object.
+    auto *gen = dynamic_cast<object::SoundGenerator *>(it.second.get());
+    if (!gen) continue;
+    if (by_id) by_id->insert({gen->soundgen_id_, it.first});
+    if (by_name) by_name->insert({it.first, gen->soundgen_id_});
+  }
+}
+
+std::string Environment::Debug() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return DebugLocked();
+}
+
+bool Environment::TryDebug(std::string *out) const {
+  std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
+  if (!lock.owns_lock()) return false;
+  *out = DebugLocked();
+  return true;
+}
+
 std::map<std::string, int> Environment::GetSoundGeneratorsByName() {
   std::map<std::string, int> soundgens;
-  for (const auto &it : store_) {
-    if (IsSoundGenerator(it.second->Type())) {
-      auto gen = std::dynamic_pointer_cast<object::SoundGenerator>(it.second);
-      if (gen) {
-        soundgens.insert({it.first, gen->soundgen_id_});
-      }
-    }
-  }
-  return soundgens;
-}
-std::map<int, std::string> Environment::GetSoundGeneratorsById() {
-  std::map<int, std::string> soundgens;
-  for (const auto &it : store_) {
-    if (IsSoundGenerator(it.second->Type())) {
-      auto gen = std::dynamic_pointer_cast<object::SoundGenerator>(it.second);
-      if (gen) {
-        soundgens.insert({gen->soundgen_id_, it.first});
-      }
-    }
-  }
+  std::lock_guard<std::mutex> lock(mutex_);
+  SoundGeneratorsLocked(nullptr, &soundgens);
   return soundgens;
 }
 
-std::shared_ptr<Object> Environment::Get(std::string name) {
-  auto entry = store_.find(name);
-  if (entry == store_.end()) {
-    if (outer_env_) return outer_env_->Get(name);
-    return nullptr;
+std::map<int, std::string> Environment::GetSoundGeneratorsById() {
+  std::map<int, std::string> soundgens;
+  std::lock_guard<std::mutex> lock(mutex_);
+  SoundGeneratorsLocked(&soundgens, nullptr);
+  return soundgens;
+}
+
+bool Environment::TryGetSoundGenerators(
+    std::map<int, std::string> *by_id,
+    std::map<std::string, int> *by_name) const {
+  std::map<int, std::string> ids;
+  std::map<std::string, int> names;
+  {
+    std::unique_lock<std::mutex> lock(mutex_, std::try_to_lock);
+    if (!lock.owns_lock()) return false;
+    SoundGeneratorsLocked(&ids, &names);
   }
-  return entry->second;
+  if (by_id) *by_id = std::move(ids);
+  if (by_name) *by_name = std::move(names);
+  return true;
+}
+
+std::shared_ptr<Object> Environment::Get(std::string name) {
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto entry = store_.find(name);
+    if (entry != store_.end()) return entry->second;
+  }
+  // Not here: ask the enclosing scope, without holding this scope's lock.
+  if (outer_env_) return outer_env_->Get(name);
+  return nullptr;
 }
 
 std::shared_ptr<Object> Environment::Set(std::string key,
@@ -539,19 +576,22 @@ std::shared_ptr<Object> Environment::Set(std::string key,
     val = num_copy;
   }
 
-  if (create) {
-    store_[key] = val;
-  } else {
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (create) {
+      store_[key] = val;
+      return val;
+    }
     auto entry = store_.find(key);
     if (entry != store_.end()) {
-      store_[key] = val;
-    } else {
-      if (outer_env_) return outer_env_->Set(key, val, create);
-      std::cerr << key << " not found.\n";
-      return nullptr;
+      entry->second = val;
+      return val;
     }
   }
-  return val;
+  // Not here: update the enclosing scope, without holding this scope's lock.
+  if (outer_env_) return outer_env_->Set(key, val, create);
+  std::cerr << key << " not found.\n";
+  return nullptr;
 }
 
 std::string Hash::Inspect() {

@@ -641,15 +641,27 @@ The cloud has 128 grain slots. If `rate` × `grain_ms` asks for more overlapping
 #### Notes and pitch
 
 ```javascript
-set c:root 60;          // MIDI note that plays the sample at its own pitch
+set c:root 45;          // MIDI note that plays the sample at its own pitch (sets every sample)
+set c:root -1;          // back to the root guessed when the sample loaded
 set c:pitch 1;          // global pitch ratio, -4..4; below 0 grains play backwards
 set c:arp 0;            // note order: 0 = as played, 1 = up, 2 = down, 3 = random
 set c:hold 1;           // latch notes after note off; hold 0 releases them
 set c:clear 1;          // release all notes
-set c:drone 1;          // play the root pitch when no notes are held
+set c:drone 1;          // with no notes held, play each sample at its own pitch
 set c:attack 10;        // per-note attack, ms
 set c:release 300;      // per-note release, ms
 ```
+
+When a sample loads, the cloud guesses its pitch and uses that as the sample's root, so the notes you play come out in tune. `info c` shows each sample's root and how it was found, e.g. `root:A1+29c(detected 82%)`. The guess keeps the cents, so a sample recorded slightly sharp or flat is pulled into tune. Samples without a clear pitch, such as noise, drums or dense textures, keep the C4 default and show `(no pitch found)`.
+
+The guess comes in two kinds. For single notes, basses and leads it finds the repeating period, using FFT autocorrelation. For chords and pads, which have no single period, it reports the root of the major or minor chord that best matches the spectrum, labelled `chord`. Chord guesses never score above 60%.
+
+Treat the guess as a starting point:
+- The note is usually right.
+- The octave is less reliable: a drone can come out an octave or two too high or low.
+- Low scores (under about 40%) are worth checking by ear.
+
+Set `root` yourself to override the guess, and use `set c:root -1` to go back to it.
 
 Velocity sets each grain's volume. A grain's volume is fixed when it starts, so note envelopes shape the cloud grain by grain: with very long grains, a release won't cut off grains that are already playing.
 
@@ -658,18 +670,19 @@ Velocity sets each grain's volume. A grain's volume is fixed when it starts, so 
 Like SpaceCraft's two engines, a cloud can hold a second sample. Both share the notes, grain settings and LFO. Each has its own playhead and tuning.
 
 ```javascript
-add_buf(c, "drones/airPal.aiff");  // second sample (a cloud holds at most 2)
+add_buf(c, "drones/airPal.aiff");  // second sample (a cloud holds 2: a third add_buf is an error)
 set c:xfade 0.5;        // blend: 0 = buf[0] only, 1 = buf[1] only (default 0.5)
 set c:xmode 0;          // 0 = mix: each firing launches a grain from both samples (constant-power)
                         // 1 = scatter: each grain picks one sample, weighted by xfade
 set c:buf[1]:pos 60;    // per-sample playhead
 set c:buf[1]:scan 0.2;  // per-sample drift
 set c:buf[1]:tune -12;  // per-sample tuning in semitones (2.5 = 2 semitones + 50 cents)
+set c:buf[1]:root 50;   // per-sample root (guessed on load, like buf[0])
 set c:buf[1]:gain 0.8;  // per-sample gain (distortion works the same)
-set c:pos 30;           // without buf[N], pos/scan/tune/gain/distortion set both samples
+set c:pos 30;           // without buf[N], pos/scan/tune/root/gain/distortion set both samples
 ```
 
-A second sample added with `add_buf` starts at the first sample's `pos` and `scan`. Use `tune` to line up samples recorded in different keys. Mix mode launches two grains per firing, so it uses grain slots twice as fast (the pool has 128).
+A second sample added with `add_buf` starts at the first sample's `pos` and `scan`. Each sample has its own `root`, guessed when it loads. A played note shifts each sample by its distance from that sample's root, so two samples recorded in different keys both play the note you hold. Use `tune` for deliberate intervals, such as a sample an octave or a fifth away from the other. Mix mode launches two grains per firing, so it uses grain slots twice as fast (the pool has 128).
 
 #### Position LFO
 
@@ -2590,6 +2603,27 @@ Key points:
 | `websock()` | Show whether streaming is on and how many clients are connected |
 
 `spectrum()` results are sent to connected clients whether or not streaming is on, and show up in jsEQ's **spectrum() calls** panel (see [Watching spectrum() in jsEQ](#watching-spectrum-in-jseq)).
+
+#### Controlling sound generators from jsEQ
+
+Click **+ new soundgen viz** in jsEQ to open a tab, then pick one of Sbsh's running sound generators from the drop-down. You don't need `websock(true)` or **Start** for this: the tab uses its own connection, which doesn't receive the audio stream.
+
+- **`cloud()`** gets a full panel:
+  - a view of each sample, with its waveform, playhead (click or drag to move it), the LFO's range and every live grain (height = pitch, blue = reversed)
+  - XY pads for grain length × rate (with a **sync** switch for tempo divisions), LFO depth × rate, pitch × spray and the note envelope
+  - controls for the rest of its params, and a keyboard to play it
+- **Other generators** get volume, pan, a keyboard, and a box to set any param by name.
+
+Changes go through the same path as `set` in Sbsh, and the panel follows changes made in Sbsh too. Open as many tabs as you like. jsEQ connects to port 8080; open `index.html?ws=PORT` to use another port.
+
+Clients speak JSON over the websocket (see `src/websocket/ws_control.h`):
+
+```json
+{"type":"list"}
+{"type":"state","id":3}
+{"type":"set","id":3,"param":"pos","value":30,"buf":1}
+{"type":"note","id":3,"note":60,"vel":100,"on":true}
+```
 
 ---
 

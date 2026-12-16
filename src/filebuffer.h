@@ -4,8 +4,11 @@
 
 #include <array>
 #include <atomic>
+#include <optional>
 #include <string>
 #include <vector>
+
+#include "dsp/pitch_detect.h"
 
 namespace SBAudio {
 
@@ -52,6 +55,10 @@ class FileBuffer {
   static constexpr int kOverviewPoints = 800;
   void ComputeOverview();
   std::vector<float> overview_;
+  // A rough guess at the sample's pitch. Not computed on import (most users
+  // of FileBuffer don't need it); call DetectPitch() off the audio thread.
+  void DetectPitch();
+  std::optional<PitchGuess> pitch_guess_;
 
   bool scramble_mode_{false};
   bool scramble_pending_{false};

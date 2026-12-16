@@ -27,6 +27,7 @@
 #include <thread>
 #include <tsqueue.hpp>
 
+#include "websocket/ui_state_sender.h"
 #include "websocket/web_socket_server.h"
 #include "websocket/ws_control.h"
 
@@ -141,8 +142,13 @@ int main() {
   signal(SIGINT, SIG_IGN);
 
   WebsocketServer websocket_server;
+  // UI state for jsEQ panels: the audio thread fills slots, this sender's
+  // thread makes the JSON and sends it. Never freed: the audio callback can
+  // outlive main(), so the sender has to live as long as the process.
+  auto *ui_sender = new SBAudio::UiStateSender();
   global_mixr = std::make_unique<Mixer>();
   global_mixr->SetWebsocketServer(&websocket_server);
+  global_mixr->SetUiStateSender(ui_sender);
   websocket_server.setTextHandler(
       [&websocket_server](int client_fd, const std::string &text) {
         ws_control::HandleClientMessage(websocket_server, client_fd, text);
@@ -158,6 +164,16 @@ int main() {
 
   std::thread websocket_thread(websocket_worker, std::ref(websocket_server));
 
+  std::thread ui_sender_thread([&] {
+    ui_sender->Run(
+        [&](const std::string &json) { websocket_server.sendText(json); },
+        [] {
+          // Not the audio thread: fine to wait for the environment's lock.
+          return global_env ? global_env->GetSoundGeneratorsById()
+                            : std::map<int, std::string>{};
+        });
+  });
+
   //// Eval loop
   std::thread eval_thread(eval_queue);
 
@@ -172,6 +188,9 @@ int main() {
 
   eval_command_queue.close();
   eval_thread.join();
+
+  ui_sender->Stop();
+  ui_sender_thread.join();
 
   websocket_server.stop();
   websocket_thread.join();

@@ -13,6 +13,7 @@
 
 #include "defjams.h"
 #include "filebuffer.h"
+#include "ui_state.h"
 
 namespace SBAudio {
 class SoundGenerator {
@@ -61,9 +62,11 @@ class SoundGenerator {
 
   virtual void AddBuffer(std::unique_ptr<FileBuffer> /*fb*/){};
 
-  // JSON object describing the generator for websocket UIs (jsEQ): at least
-  // {"params":{"volume":..,"pan":..}}. Called on the audio thread.
-  virtual std::string StateJson(bool include_waveform);
+  // Copies the generator's state for websocket UIs (jsEQ) into `out`, which
+  // has been Reset(). Called on the audio thread: must not allocate or lock,
+  // so only use UiState's Add* helpers and string literals. The default
+  // sends volume and pan.
+  virtual void CaptureUi(UiState& out, bool include_waveform);
 
   void ParseMidiEvent(midi_event ev, mixer_timing_info tinfo);
 

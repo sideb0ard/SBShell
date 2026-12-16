@@ -3,6 +3,7 @@
 #include <display_queue.h>
 #include <drum_randomizer.h>
 #include <freqview.h>
+#include <grain_cloud.h>
 #include <help.h>
 #include <midi_cmds.h>
 #include <mixer.h>
@@ -2379,8 +2380,20 @@ std::unordered_map<std::string, std::shared_ptr<object::BuiltIn>> built_ins = {
              if (soundgen &&
                  global_mixr->IsValidSoundgenNum(soundgen->soundgen_id_)) {
                if (args[1]->Type() == "STRING") {
+                 if (auto cloud = std::dynamic_pointer_cast<object::GrainCloud>(
+                         args[0])) {
+                   if (cloud->num_bufs_ >= SBAudio::GrainCloud::kMaxSources)
+                     return evaluator::NewError(
+                         "add_buf: a cloud holds at most %d samples",
+                         SBAudio::GrainCloud::kMaxSources);
+                   cloud->num_bufs_++;
+                 }
                  auto fb =
                      std::make_unique<SBAudio::FileBuffer>(args[1]->Inspect());
+                 // Clouds tune each sample to its pitch: guess it here, off
+                 // the audio thread.
+                 if (soundgen->soundgenerator_type == CLOUD_TYPE)
+                   fb->DetectPitch();
                  auto action =
                      std::make_unique<AudioActionItem>(AudioAction::ADD_BUFFER);
                  action->soundgen_num = soundgen->soundgen_id_;

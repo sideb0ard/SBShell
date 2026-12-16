@@ -181,8 +181,14 @@ Mixer::Mixer() {
   eval_command_queue.push(contents);
 }
 
+void Mixer::RefreshEnvCache() {
+  if (!global_env) return;
+  global_env->TryGetSoundGenerators(&env_gens_by_id_, &env_gens_by_name_);
+}
+
 std::string Mixer::StatusMixr() {
   std::stringstream ss;
+  RefreshEnvCache();
 
   // Center plain-text content within a 80-char line padded with ':'
   auto center80 = [&ss](const std::string &content) {
@@ -210,8 +216,7 @@ std::string Mixer::StatusMixr() {
 
   // Build "sends: name:lvl ..." string for generators routing to mixer FX idx
   auto route_str = [&](int fx_idx) -> std::string {
-    if (!global_env) return "";
-    auto by_id = global_env->GetSoundGeneratorsById();
+    const auto &by_id = env_gens_by_id_;
     if (by_id.empty()) return "";
     std::string out;
     if (sound_generators_mutex_.try_lock_shared()) {
@@ -247,9 +252,7 @@ std::string Mixer::StatusMixr() {
     auto r = route_str(2);
     if (!r.empty()) center80(r);
   }
-  if (global_env) {
-    center80("xfader " + xfader_.Status(global_env->GetSoundGeneratorsById()));
-  }
+  center80("xfader " + xfader_.Status(env_gens_by_id_));
   center80(master_comp_.Status());
 
   ss << ANSI_COLOR_WHITE;
@@ -286,10 +289,13 @@ std::string Mixer::StatusEnv() {
     return ss.str();
   }
 
-  ss << global_env->Debug();
+  // If the interpreter is busy with the environment right now, show the
+  // variables from the last ps rather than wait.
+  global_env->TryDebug(&env_vars_debug_);
+  ss << env_vars_debug_;
 
-  // Get the name->index mapping (this doesn't need the sg mutex)
-  std::map<std::string, int> soundgens = global_env->GetSoundGeneratorsByName();
+  RefreshEnvCache();
+  const auto &soundgens = env_gens_by_name_;
 
   // Read from cached status - no need to lock sound_generators_mutex_
   std::lock_guard<std::mutex> lock(cached_status_mutex_);
@@ -1570,41 +1576,31 @@ const char *SoundGenTypeName(int type) {
 }  // namespace
 
 void Mixer::HandleWsQuery(const AudioActionItem &action) {
-  if (!websocket_server_ || websocket_server_->numConnections() == 0) return;
-  std::ostringstream js;
+  if (!ui_sender_) return;
+  using SBAudio::UiState;
+  UiState *out = ui_sender_->Acquire();
+  if (!out) return;  // every slot busy: the UI asks again on its next poll
   if (action.ws_query == "list") {
-    // Names live in the interpreter's environment (read here the same way
-    // the status display does).
-    std::map<int, std::string> names;
-    if (global_env) names = global_env->GetSoundGeneratorsById();
-    js << "{\"type\":\"gens\",\"gens\":[";
-    bool first = true;
+    out->Reset(UiState::Kind::kList);
     for (int i = 0; i < sound_generators_idx_; i++) {
       auto &sg = sound_generators_[i];
-      if (!sg) continue;
-      auto it = names.find(i);
-      std::string name =
-          it != names.end() ? it->second : "s" + std::to_string(i);
-      js << (first ? "" : ",") << "{\"id\":" << i << ",\"name\":\"" << name
-         << "\",\"gen_type\":\"" << SoundGenTypeName(sg->type)
-         << "\",\"active\":" << (sg->active ? "true" : "false") << "}";
-      first = false;
+      if (sg) out->AddGen(i, SoundGenTypeName(sg->type), sg->active);
     }
-    js << "]}";
   } else if (action.ws_query == "state") {
+    out->Reset(UiState::Kind::kState);
+    out->id = action.soundgen_num;
     if (!IsValidSoundgenNum(action.soundgen_num)) {
-      js << "{\"type\":\"state\",\"id\":" << action.soundgen_num
-         << ",\"error\":\"no such generator\"}";
+      out->missing = true;
     } else {
       auto &sg = sound_generators_[action.soundgen_num];
-      js << "{\"type\":\"state\",\"id\":" << action.soundgen_num
-         << ",\"gen_type\":\"" << SoundGenTypeName(sg->type)
-         << "\",\"state\":" << sg->StateJson(action.ws_waveform) << "}";
+      out->gen_type = SoundGenTypeName(sg->type);
+      sg->CaptureUi(*out, action.ws_waveform);
     }
   } else {
+    ui_sender_->Release(out);
     return;
   }
-  websocket_server_->sendText(js.str());
+  ui_sender_->Publish(out);
 }
 
 void Mixer::BroadcastSpectrum(int sg_num, const std::vector<double> &bands) {

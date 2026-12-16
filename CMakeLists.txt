@@ -401,6 +401,10 @@ if(BUILD_TESTS)
   add_sbsh_test(master_compressor_test tests/master_compressor_test.cpp)
   add_sbsh_test(granular_engine_test tests/granular_engine_test.cpp)
   add_sbsh_test(grain_cloud_test tests/grain_cloud_test.cpp)
+  add_sbsh_test(ws_control_test tests/ws_control_test.cpp)
+  add_sbsh_test(environment_thread_test tests/environment_thread_test.cpp)
+  add_sbsh_test(pitch_detect_test tests/pitch_detect_test.cpp)
+  add_sbsh_test(ui_state_test tests/ui_state_test.cpp)
 
   # Interpreter tests
   add_sbsh_test(lexer_test tests/lexer_test.cpp)

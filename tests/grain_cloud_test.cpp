@@ -11,8 +11,18 @@
 #include <vector>
 
 #include "defjams.h"
+#include "ui_state.h"
 
 namespace {
+
+// What a jsEQ client receives as "state" for this generator, via the same
+// path the mixer uses: CaptureUi into a UiState, then JSON.
+std::string StateBody(SBAudio::SoundGenerator& g, bool waveform) {
+  auto st = std::make_unique<SBAudio::UiState>();
+  st->Reset(SBAudio::UiState::Kind::kState);
+  g.CaptureUi(*st, waveform);
+  return SBAudio::UiStateBodyJson(*st);
+}
 
 using SBAudio::FileBuffer;
 using SBAudio::GrainCloud;
@@ -424,6 +434,123 @@ TEST(GrainCloudTest, MissingSecondSampleDoesNotStopFirst) {
   Clock clk;
   gc.SetParam("drone", 1);
   EXPECT_GT(RunAndMeasure(gc, clk, SAMPLE_RATE / 4), 1.0);
+}
+
+// A stereo tone at a MIDI pitch (a few harmonics), with its pitch detected the
+// way cloud() and add_buf do it.
+std::unique_ptr<FileBuffer> MakeDetected(double midi,
+                                         int frames = SAMPLE_RATE) {
+  auto fb = std::make_unique<FileBuffer>();
+  fb->num_channels_ = 2;
+  auto* buf = fb->GetAudioBuffer();
+  buf->resize(frames * 2);
+  const double hz = 440.0 * std::pow(2.0, (midi - 69.0) / 12.0);
+  for (int i = 0; i < frames; i++) {
+    double v = 0.0;
+    for (int k = 1; k <= 4; k++)
+      v += std::sin(2.0 * M_PI * hz * k * i / SAMPLE_RATE) / k;
+    (*buf)[i * 2] = (*buf)[i * 2 + 1] = 0.3 * v;
+  }
+  fb->DetectPitch();
+  return fb;
+}
+
+// Pitch ratio of the next grain from sample `idx` (via xfade in mix mode).
+double NextRatioFrom(GrainCloud& gc, int idx) {
+  gc.SetParam("xfade", idx == 0 ? 0.0 : 1.0);
+  auto p = GrainPitches(gc, 1);
+  return p.empty() ? 0.0 : p[0];
+}
+
+TEST(GrainCloudTest, DetectedRootMakesNotesPlayInTune) {
+  GrainCloud gc(MakeDetected(45));  // A2
+  gc.SetParam("rate", 50);
+  gc.SetParam("attack", 0);
+  gc.NoteOn(Note(45));  // A2: the sample as it is
+  auto p = GrainPitches(gc, 1);
+  ASSERT_EQ(p.size(), 1u);
+  EXPECT_NEAR(p[0], 1.0, 0.005);
+
+  gc.NoteOff(Note(45));
+  gc.SetParam("release", 0);
+  gc.NoteOn(Note(57));  // an octave up
+  p = GrainPitches(gc, 1);
+  ASSERT_EQ(p.size(), 1u);
+  EXPECT_NEAR(p[0], 2.0, 0.01);
+}
+
+TEST(GrainCloudTest, DetectedRootCorrectsCents) {
+  GrainCloud gc(MakeDetected(52.3));  // E3, 30 cents sharp
+  gc.SetParam("rate", 50);
+  gc.SetParam("attack", 0);
+  gc.NoteOn(Note(52));
+  auto p = GrainPitches(gc, 1);
+  ASSERT_EQ(p.size(), 1u);
+  // Played back 30 cents lower: in tune with E3.
+  EXPECT_NEAR(p[0], std::pow(2.0, -0.3 / 12.0), 0.003);
+}
+
+TEST(GrainCloudTest, TwoSamplesInDifferentKeysBothFollowTheNote) {
+  GrainCloud gc(MakeDetected(45));  // A2
+  gc.AddBuffer(MakeDetected(50));   // D3
+  gc.SetParam("rate", 50);
+  gc.SetParam("attack", 0);
+  gc.NoteOn(Note(50));                               // D3
+  EXPECT_NEAR(NextRatioFrom(gc, 0), Semi(5), 0.01);  // A2 up to D3
+  EXPECT_NEAR(NextRatioFrom(gc, 1), 1.0, 0.005);     // already D3
+}
+
+TEST(GrainCloudTest, RootParamSetsOneOrAllAndMinusOneRestoresDetected) {
+  GrainCloud gc(MakeDetected(45));
+  gc.AddBuffer(MakeDetected(50));
+  gc.SetParam("rate", 50);
+  gc.SetParam("attack", 0);
+  gc.NoteOn(Note(60));
+
+  gc.SetSubParam(1, "root", 48);  // just sample 1
+  EXPECT_NEAR(NextRatioFrom(gc, 1), Semi(12), 1e-9);
+  EXPECT_NEAR(NextRatioFrom(gc, 0), Semi(15), 0.01);  // still detected A2
+
+  gc.SetParam("root", 60);  // every sample
+  EXPECT_NEAR(NextRatioFrom(gc, 0), 1.0, 1e-9);
+  EXPECT_NEAR(NextRatioFrom(gc, 1), 1.0, 1e-9);
+
+  gc.SetParam("root", -1);  // back to what was detected
+  EXPECT_NEAR(NextRatioFrom(gc, 0), Semi(15), 0.01);
+  EXPECT_NEAR(NextRatioFrom(gc, 1), Semi(10), 0.01);
+}
+
+TEST(GrainCloudTest, NoDetectionMeansC4Root) {
+  // MakeBuffer() doesn't run detection: root stays at 60, as before.
+  GrainCloud gc(MakeBuffer());
+  gc.AddBuffer(MakeDetected(45));
+  gc.SetParam("rate", 50);
+  gc.SetParam("attack", 0);
+  gc.NoteOn(Note(60));
+  EXPECT_NEAR(NextRatioFrom(gc, 0), 1.0, 1e-9);
+  EXPECT_NEAR(NextRatioFrom(gc, 1), Semi(15), 0.01);
+  gc.SetSubParam(0, "root", -1);  // nothing detected: back to C4
+  EXPECT_NEAR(NextRatioFrom(gc, 0), 1.0, 1e-9);
+}
+
+TEST(GrainCloudTest, DroneIgnoresRoot) {
+  GrainCloud gc(MakeDetected(45));
+  gc.SetParam("drone", 1);
+  gc.SetParam("rate", 50);
+  auto p = GrainPitches(gc, 1);
+  ASSERT_EQ(p.size(), 1u);
+  EXPECT_NEAR(p[0], 1.0, 1e-9);  // the sample's own pitch
+}
+
+TEST(GrainCloudTest, StateJsonReportsRootAndDetection) {
+  GrainCloud gc(MakeDetected(45));
+  gc.AddBuffer(MakeBuffer());
+  std::string js = StateBody(gc, false);
+  EXPECT_NE(js.find("\"detected\":{\"confidence\""), std::string::npos) << js;
+  EXPECT_NE(js.find("\"method\":\"pitch\""), std::string::npos);
+  EXPECT_NE(js.find("\"detected\":null"), std::string::npos);  // buf 1
+  EXPECT_EQ(js.find("\"params\":{\"root\""), std::string::npos);
+  EXPECT_NE(gc.Info().find("root:A2"), std::string::npos) << gc.Info();
 }
 
 }  // namespace

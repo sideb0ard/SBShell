@@ -1,0 +1,61 @@
+
+let clblah_comp = comp()
+{
+  setup()
+  {
+    let freqr = 0.1;
+    let inck = freqr * TWO_PI / 16;
+    let vl = 0;
+
+    let freqr2 = 0.3;
+    let inck2 = freqr * TWO_PI / 16;
+    let vl2 = 0;
+  }
+  run()
+  {
+    for (let i = 0; i < 16; i++) {
+      let val = sin(vl);
+      let v = scale(val, -1, 1, 100, 3);
+      vl = vl + inck;
+      note_on_at(cl, [60, 64, 67, 71], i * pp,  dur=v);
+      #note_on_at(cl, [48, 51, 55], i * pp,  dur=v);
+
+      let val2 = sin(vl2);
+      vl2 = vl2 + inck2;
+      let gm = scale(val2, -1, 1, 40, 200);
+      set cl:grain_ms gm at = i * pp;
+    }
+
+    if (count % 4 == 3) {
+      set maw4:stutter 1;
+    }
+  }
+}
+
+let CL2blah_comp = comp()
+{
+  setup()
+  {
+
+    let freqr = 0.1;
+    let inck = freqr * TWO_PI / 16;
+    let vl = 0;
+
+    let freqr2 = 0.3;
+    let inck2 = freqr * TWO_PI / 16;
+    let vl2 = 0;
+
+    let notz = [60, 64, 67, 71];
+    let nx = 0;
+    let rhm = [1, 0, 0, 0,  0, 0, 1, 0,  1, 0, 1, 0,  0, 0, 1, 0];
+  }
+  run()
+  {
+    for (let i = 0; i < 16; i++) {
+      if (rhm[i] == 1) {
+        note_on_at(cl2, notz[nx], i * pp);
+        nx = incr(nx, 0, len(notz));
+      }
+    }
+  }
+}
