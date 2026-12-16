@@ -228,11 +228,36 @@ static const std::vector<CommandHelp> kCommands = {
      "solo(sbdrum, dur=3840 * 2);"},
     {"unsolo", "Mixer & effects", "unsolo(at=)", "Ends any solo.", "", ""},
     {"xassign", "Mixer & effects", "xassign(side, gen | [gens], at=)",
-     "Puts generators on a crossfader side: 0 = left, 1 = right.", "", "xassign(0, dx); xassign(1, lp);"},
-    {"xremove", "Mixer & effects", "xremove(side, gen | [gens], at=)", "Takes generators off a crossfader side.", "", ""},
-    {"xclear", "Mixer & effects", "xclear(at=)", "Clears all crossfader assignments.", "", ""},
+     "Puts generators on a crossfader side: 0 = left, 1 = right.",
+     "Then move the fader with xfade(0 | 1) or set mixer:xfader:xpos.\n"
+     "help xfader has the whole picture.",
+     "xassign(0, dx); xassign(1, lp); xfade(1);"},
+    {"xremove", "Mixer & effects", "xremove(side, gen | [gens], at=)",
+     "Takes generators off a crossfader side.",
+     "The generator then plays as if it were never assigned.\n"
+     "help xfader has the whole picture.",
+     "xremove(1, sbdrum);"},
+    {"xclear", "Mixer & effects", "xclear(at=)", "Clears all crossfader assignments.",
+     "help xfader has the whole picture.", "xclear();"},
     {"xfade", "Mixer & effects", "xfade(direction, at=)",
-     "Crossfades toward the left (0) or right (1) side.", "", "xfade(1, at=3840);"},
+     "Crossfades toward the left (0) or right (1) side.",
+     "First put generators on the sides (0 = left, 1 = right):\n"
+     "  xassign(0, dx);            // dx on the left\n"
+     "  xassign(1, [lp, sbdrum]);  // several at once on the right\n"
+     "  xremove(1, sbdrum);        // take one off a side\n"
+     "  xclear();                  // take everything off the crossfader\n"
+     "A generator is on one side at most. Generators not on either side are\n"
+     "left alone. The fader starts in the centre, where both sides play at\n"
+     "about 70% (constant power).\n"
+     "\n"
+     "Then move the fader:\n"
+     "  xfade(1);                         // all the way right (0 = left)\n"
+     "  set mixer:xfader:xpos 0;          // any position: -1 left .. 1 right\n"
+     "  set mixer:xfader:fade_tics 3840;  // fades take a bar\n"
+     "Fades take fade_tics ticks, 1 by default, so they're nearly instant.\n"
+     "ps shows each side's generators and where the fader is.\n"
+     "help xfader has the whole picture.",
+     "xassign(0, dx); xassign(1, lp); set mixer:xfader:fade_tics 3840; xfade(1);"},
 
     // ─── Scheduling ──────────────────────────────────────────────────────
     {"sched", "Scheduling", "sched(when, start_val, end_val, time, \"command %\")",

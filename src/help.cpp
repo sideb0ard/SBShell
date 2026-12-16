@@ -313,7 +313,10 @@ static std::string help_mixer() {
   ss << ANSI_COLOR_WHITE << "  xassign(ch, gen)   " << COOL_COLOR_ORANGE << "- Assign generator to xfader channel (0=L, 1=R)\n";
   ss << ANSI_COLOR_WHITE << "  xremove(ch, gen)   " << COOL_COLOR_ORANGE << "- Remove generator from xfader channel\n";
   ss << ANSI_COLOR_WHITE << "  xclear()           " << COOL_COLOR_ORANGE << "- Clear all xfader assignments\n";
-  ss << ANSI_COLOR_WHITE << "  xfade(direction)   " << COOL_COLOR_ORANGE << "- Crossfade toward LEFT(0) or RIGHT(1)\n\n";
+  ss << ANSI_COLOR_WHITE << "  xfade(direction)   " << COOL_COLOR_ORANGE << "- Crossfade toward LEFT(0) or RIGHT(1)\n";
+  ss << ANSI_COLOR_WHITE << "  set mixer:xfader:fade_tics 3840 " << COOL_COLOR_ORANGE << "- Fade length in ticks (default 1: instant)\n";
+  ss << ANSI_COLOR_WHITE << "  set mixer:xfader:xpos 0         " << COOL_COLOR_ORANGE << "- Move to any position, -1 (left) to 1 (right)\n";
+  ss << ANSI_COLOR_WHITE << "  help xfader        " << COOL_COLOR_ORANGE << "- Full guide with an example\n\n";
 
   ss << COOL_COLOR_GREEN << "SCHEDULING\n"
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
@@ -848,6 +851,7 @@ static std::string help_overview() {
   ss << ANSI_COLOR_WHITE << "                      " << COOL_COLOR_ORANGE << "  transverb compressor sculptor gran djeq resonator\n";
   ss << ANSI_COLOR_WHITE << "  help midi         " << COOL_COLOR_ORANGE << "- MIDI: init, assign, record, quantize, CC map, conversion\n";
   ss << ANSI_COLOR_WHITE << "  help mixer        " << COOL_COLOR_ORANGE << "- routing, xfader, scheduling, global sends\n";
+  ss << ANSI_COLOR_WHITE << "  help xfader       " << COOL_COLOR_ORANGE << "- crossfader: put generators on each side, fade between them\n";
   ss << ANSI_COLOR_WHITE << "  help phasor       " << COOL_COLOR_ORANGE << "- phasor signals, factory functions\n";
   ss << ANSI_COLOR_WHITE << "  help viz          " << COOL_COLOR_ORANGE << "- draw_bar, draw_plot, draw_array, draw_graph, freqview, log\n\n";
 
@@ -870,6 +874,43 @@ static std::string help_overview() {
   ss << ANSI_COLOR_WHITE << "  p10 # comp_name;   " << COOL_COLOR_ORANGE << "- Assign computation to process\n";
   ss << ANSI_COLOR_WHITE << "  monitor(\"file.sb\")  " << COOL_COLOR_ORANGE << "- Live-reload script\n\n";
 
+  ss << ANSI_COLOR_RESET;
+  return ss.str();
+}
+
+static std::string help_xfader() {
+  std::stringstream ss;
+  ss << COOL_COLOR_GREEN << "\nCROSSFADER (xfader)\n"
+     << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
+  ss << "A DJ-style crossfader in the mixer. Put sound generators on its left\n"
+     << "and right sides, then move the fader between them. Generators on\n"
+     << "neither side aren't affected.\n\n";
+  ss << COOL_COLOR_GREEN << "  1. Put generators on a side (0 = left, 1 = right)\n";
+  ss << ANSI_COLOR_WHITE << "  xassign(0, dx)                  " << COOL_COLOR_ORANGE << "- dx on the left\n";
+  ss << ANSI_COLOR_WHITE << "  xassign(1, [lp, sbdrum])        " << COOL_COLOR_ORANGE << "- several at once on the right\n";
+  ss << ANSI_COLOR_WHITE << "  xremove(1, sbdrum)              " << COOL_COLOR_ORANGE << "- take one off a side\n";
+  ss << ANSI_COLOR_WHITE << "  xclear()                        " << COOL_COLOR_ORANGE << "- take everything off\n";
+  ss << ANSI_COLOR_WHITE << "                                  " << COOL_COLOR_ORANGE << "  A generator is on one side at most\n\n";
+  ss << COOL_COLOR_GREEN << "  2. Move the fader\n";
+  ss << ANSI_COLOR_WHITE << "  xfade(1)                        " << COOL_COLOR_ORANGE << "- Fade all the way right (0 = left)\n";
+  ss << ANSI_COLOR_WHITE << "  set mixer:xfader:xpos 0         " << COOL_COLOR_ORANGE << "- Fade to any position: -1 left, 0 centre, 1 right\n";
+  ss << ANSI_COLOR_WHITE << "  set mixer:xfader:fade_tics 3840 " << COOL_COLOR_ORANGE << "- How long each fade takes, in ticks (3840 = a bar)\n";
+  ss << ANSI_COLOR_WHITE << "                                  " << COOL_COLOR_ORANGE << "  Default 1 tick: fades are nearly instant\n";
+  ss << ANSI_COLOR_WHITE << "  xfade(0, at=3840 * 4)           " << COOL_COLOR_ORANGE << "- Schedule: all of these take at=\n\n";
+  ss << COOL_COLOR_GREEN << "  How it sounds\n";
+  ss << ANSI_COLOR_WHITE << "  The fader starts in the centre, where both sides play at about 70%.\n";
+  ss << ANSI_COLOR_WHITE << "  It's constant power (cos/sin), so a fade doesn't dip in the middle.\n\n";
+  ss << COOL_COLOR_GREEN << "  Seeing it\n";
+  ss << ANSI_COLOR_WHITE << "  ps shows:  xfader [ dx ] <-------I-------> [ lp sbdrum ] xpos: 0 fade_tics:3840\n\n";
+  ss << COOL_COLOR_GREEN << "  Example\n";
+  ss << ANSI_COLOR_WHITE
+     << "  xassign(0, dx); xassign(1, lp);\n"
+     << "  set mixer:xfader:fade_tics 7680;       // two-bar fades\n"
+     << "  xfade(1);                              // dx out, lp in\n"
+     << "  xfade(0, at=3840 * 8);                 // and back, 8 bars from now\n\n";
+  ss << COOL_COLOR_GREEN << "  See also\n";
+  ss << ANSI_COLOR_WHITE << "  help xfade, help xassign, help xremove, help xclear\n";
+  ss << ANSI_COLOR_WHITE << "  help looper       " << COOL_COLOR_ORANGE << "- the looper's own buffer xfader (set x:xfl / x:xfr)\n\n";
   ss << ANSI_COLOR_RESET;
   return ss.str();
 }
@@ -1078,6 +1119,8 @@ std::string build_help(const std::string& topic) {
    || topic == "granular")        return help_looper();
   if (topic == "cloud"
    || topic == "graincloud")      return help_cloud();
+  if (topic == "xfader"
+   || topic == "crossfader")      return help_xfader();
   if (topic == "imagesounder"
    || topic == "imgsounder"
    || topic == "img")             return help_imagesounder();

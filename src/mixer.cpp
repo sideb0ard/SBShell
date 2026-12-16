@@ -993,6 +993,9 @@ void Mixer::ProcessActionMessage(std::unique_ptr<AudioActionItem> action) {
         xfader_.Assign(action->xfade_channel, soundgen_num);
       }
     }
+  } else if (action->type == AudioAction::MIXER_XFADE_REMOVE) {
+    for (const auto &soundgen_num : action->group_of_soundgens)
+      xfader_.Remove(action->xfade_channel, soundgen_num);
   } else if (action->type == AudioAction::MIXER_XFADE_CLEAR) {
     xfader_.Clear();
   } else if (action->type == AudioAction::UPDATE) {

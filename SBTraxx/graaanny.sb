@@ -1,4 +1,52 @@
 
+let cl = NULL;
+let cl2 = NULL;
+let maw4 = NULL;
+let snap = NULL;
+
+let init = fn()
+{
+  cl = cloud(hallow/HAUSEdetrloop.wav);
+  add_buf(cl, "drones/airPal.aiff");
+
+  cl2 = cloud(hallow/detroitloop4.wav);
+  add_buf(cl2, "hallow/kd6LOOF.wav");
+  maw4 = loop(TWMAWLoops/maw4.wav);
+  vol maw4 0;
+  snap = loop(dloops2/snapBETA.wav);
+  set snap:pitch 2;
+  vol snap 0;
+  xassign(0, maw4);
+  xassign(1, snap);
+}
+
+let mxblah_comp = comp()
+{
+  setup()
+  {
+    let freqr = 0.1;
+    let inck = freqr * TWO_PI / 16;
+    let vl = 0;
+
+    let freqr2 = 0.3;
+    let inck2 = freqr * TWO_PI / 16;
+    let vl2 = 0;
+  }
+  run()
+  {
+    for (let i = 0; i < 16; i++) {
+      let v1 = sin(vl);
+      let v2 = sin(vl2);
+      vl = vl + inck * v2;
+      vl2 = vl2 + inck2;
+      #print(v1);
+      set mixer:xfader:xpos v1 at= i * pp;
+    }
+
+  }
+}
+
+
 let clblah_comp = comp()
 {
   setup()
@@ -28,6 +76,13 @@ let clblah_comp = comp()
 
     if (count % 4 == 3) {
       set maw4:stutter 1;
+    }
+    if (count % 5 == 4) {
+      set snap:scramble 1;
+    }
+    if (count % 8 == 7) {
+      set snap:strobe 1;
+      set maw4:slowdown 1;
     }
   }
 }

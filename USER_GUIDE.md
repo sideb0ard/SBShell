@@ -1451,6 +1451,27 @@ dx = FmSynth(OCWARF2) vol:0.80 pan:0.00 algo:0
 
 The `ps` header also shows a `sends:` sub-line under each mixer FX listing which generators route to it and at what level.
 
+### Crossfader
+
+The mixer has a DJ-style crossfader. Put generators on its left or right side, then fade between the sides.
+
+```javascript
+xassign(0, dx);                    // dx on the left side
+xassign(1, [lp, sbdrum]);          // several generators on the right
+xremove(1, sbdrum);                // take one off a side again
+set mixer:xfader:fade_tics 3840;   // fades take one bar (default 1 tick: instant)
+xfade(1);                          // fade to the right: dx fades out, lp in
+xfade(0, at=3840 * 4);             // in 4 bars, fade back to the left
+set mixer:xfader:xpos 0;           // or move to any position, -1 (left) to 1 (right)
+xclear();                          // take everything off the crossfader
+```
+
+- **One side each:** a generator can only be on one side; assigning it to the other side is refused.
+- **Unassigned generators:** anything not on either side plays as normal.
+- **Constant power:** the fader starts in the centre, where both sides play at about 70%, so a fade doesn't dip in the middle.
+- **Help:** `help xfader` shows all of this in sbshell.
+- **`ps`** shows the crossfader as `[ dx ] <------I------> [ lp ]` with its position and fade time.
+
 ### Spectrum Analysis
 
 `spectrum(gen, bands)` takes a snapshot of what a sound generator is playing right now and returns its frequency content as an array of levels from 0.0 to 1.0, lowest frequencies first. Use it to drive other parameters from the music, e.g. push a delay's feedback up when the loop gets bright.

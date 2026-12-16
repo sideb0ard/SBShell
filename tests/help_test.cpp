@@ -36,6 +36,38 @@ TEST(HelpTest, HelpSchedShowsArgumentOrder) {
             std::string::npos);
 }
 
+TEST(HelpTest, HelpXfadeShowsHowToAssignAndClear) {
+  std::string out = FormatCommandHelp(*FindCommandHelp("xfade"));
+  for (const char* want :
+       {"xassign(0, dx)", "xassign(1, [lp, sbdrum])", "xclear()",
+        "set mixer:xfader:fade_tics", "set mixer:xfader:xpos"})
+    EXPECT_NE(out.find(want), std::string::npos) << want << "\n" << out;
+}
+
+TEST(HelpTest, HelpXfaderCoversAssigningAndMoving) {
+  for (const char* topic : {"xfader", "crossfader"}) {
+    std::string out = build_help(topic);
+    for (const char* want :
+         {"xassign(0, dx)", "xremove(1, sbdrum)", "xclear()", "xfade(1)",
+          "set mixer:xfader:xpos", "set mixer:xfader:fade_tics"})
+      EXPECT_NE(out.find(want), std::string::npos)
+          << topic << ": " << want << "\n"
+          << out;
+  }
+  EXPECT_NE(build_help("").find("help xfader"), std::string::npos);
+}
+
+TEST(HelpTest, CrossfaderCommandsPointToXfaderHelp) {
+  for (const char* cmd : {"xfade", "xassign", "xremove", "xclear"})
+    EXPECT_NE(FormatCommandHelp(*FindCommandHelp(cmd)).find("help xfader"),
+              std::string::npos)
+        << cmd;
+  // xfade itself shows both halves: assigning and moving.
+  std::string out = FormatCommandHelp(*FindCommandHelp("xfade"));
+  EXPECT_NE(out.find("xremove(1, sbdrum)"), std::string::npos) << out;
+  EXPECT_NE(out.find("Then move the fader"), std::string::npos) << out;
+}
+
 TEST(HelpTest, UnknownTopicSuggestsSimilarCommands) {
   std::string out = build_help("note");
   EXPECT_NE(out.find("note_on_at"), std::string::npos);

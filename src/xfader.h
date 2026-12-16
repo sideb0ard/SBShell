@@ -13,6 +13,8 @@ class XFader {
   ~XFader() = default;
 
   void Assign(unsigned int left_or_right, int soundgenerator_idx);
+  // Takes a generator off that side; it then plays as if unassigned.
+  void Remove(unsigned int left_or_right, int soundgenerator_idx);
   void Clear();
 
   void Update(mixer_timing_info tinfo);

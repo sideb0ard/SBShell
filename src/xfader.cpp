@@ -25,6 +25,15 @@ void XFader::Assign(unsigned int left_or_right, int idx) {
   }
 }
 
+void XFader::Remove(unsigned int left_or_right, int idx) {
+  if (left_or_right != LEFT && left_or_right != RIGHT) return;
+  std::set<int>& side = left_or_right == LEFT ? left_channel_ : right_channel_;
+  if (side.erase(idx) == 0)
+    std::cout << "Woof! " << idx << " isn't on the "
+              << (left_or_right == LEFT ? "left" : "right")
+              << " side of the xfader" << std::endl;
+}
+
 void XFader::Clear() {
   left_channel_.clear();
   right_channel_.clear();
@@ -84,14 +93,18 @@ void XFader::SetFadeTimeMidiTicks(double tics) {
   xfade_time_midi_tics_ = tics;
 }
 
-std::string XFader::Status(const std::map<int, std::string> &sg_names) {
+std::string XFader::Status(const std::map<int, std::string>& sg_names) {
+  // A generator may have no name (never bound to a variable), or the names
+  // may lag a fresh assignment: show its id rather than throw.
+  auto name = [&](int idx) {
+    auto it = sg_names.find(idx);
+    return it != sg_names.end() ? it->second : "s" + std::to_string(idx);
+  };
   std::stringstream ss;
   constexpr int xfader_graphic_size = 15;
 
   ss << "[ ";
-  for (auto it = left_channel_.begin(); it != left_channel_.end(); ++it) {
-    ss << sg_names.at(*it) << " ";
-  }
+  for (int idx : left_channel_) ss << name(idx) << " ";
   ss << "]";
 
   ss << " <";
@@ -114,9 +127,7 @@ std::string XFader::Status(const std::map<int, std::string> &sg_names) {
   ss << "> ";
 
   ss << "[ ";
-  for (auto it = right_channel_.begin(); it != right_channel_.end(); ++it) {
-    ss << sg_names.at(*it) << " ";
-  }
+  for (int idx : right_channel_) ss << name(idx) << " ";
   ss << "]";
   ss << " xpos: " << xfader_position_ << " fade_tics:" << xfade_time_midi_tics_;
 
