@@ -28,6 +28,7 @@
 #include <tsqueue.hpp>
 
 #include "websocket/web_socket_server.h"
+#include "websocket/ws_control.h"
 
 extern std::unique_ptr<Mixer> global_mixr;
 
@@ -142,6 +143,10 @@ int main() {
   WebsocketServer websocket_server;
   global_mixr = std::make_unique<Mixer>();
   global_mixr->SetWebsocketServer(&websocket_server);
+  websocket_server.setTextHandler(
+      [&websocket_server](int client_fd, const std::string &text) {
+        ws_control::HandleClientMessage(websocket_server, client_fd, text);
+      });
 
   State state(*global_mixr);
 

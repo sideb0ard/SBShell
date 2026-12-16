@@ -61,6 +61,10 @@ class SoundGenerator {
 
   virtual void AddBuffer(std::unique_ptr<FileBuffer> /*fb*/){};
 
+  // JSON object describing the generator for websocket UIs (jsEQ): at least
+  // {"params":{"volume":..,"pan":..}}. Called on the audio thread.
+  virtual std::string StateJson(bool include_waveform);
+
   void ParseMidiEvent(midi_event ev, mixer_timing_info tinfo);
 
   virtual void SetVolume(double val);

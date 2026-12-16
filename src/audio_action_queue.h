@@ -52,6 +52,7 @@ enum AudioAction {
   UPDATE,
   VOLUME,
   ENABLE_WEBSOCKET,
+  WS_QUERY,  // websocket client asked for the generator list or a state
 };
 
 struct AudioActionItem {
@@ -100,6 +101,10 @@ struct AudioActionItem {
   // param never lands on an effect that happens to sit in slot N.
   int buf_id{-1};
   std::string param_name{};
+
+  // WS_QUERY varz: ws_query is "list" or "state" (state uses soundgen_num)
+  std::string ws_query{};
+  bool ws_waveform{false};
   std::string param_val{0};
 
   // MIXER FX VARZ

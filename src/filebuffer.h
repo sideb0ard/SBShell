@@ -47,6 +47,11 @@ class FileBuffer {
   void SetStutterPending();
 
   std::vector<double>* GetAudioBuffer();
+  // Peak level per slice of the file (kOverviewPoints of them), for drawing
+  // the waveform in UIs. Built once at import, off the audio thread.
+  static constexpr int kOverviewPoints = 800;
+  void ComputeOverview();
+  std::vector<float> overview_;
 
   bool scramble_mode_{false};
   bool scramble_pending_{false};

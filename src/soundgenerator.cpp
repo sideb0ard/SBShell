@@ -18,6 +18,7 @@
 #include <stdlib.h>
 
 #include <iostream>
+#include <sstream>
 
 namespace SBAudio {
 
@@ -90,6 +91,12 @@ void SoundGenerator::EventNotify(broadcast_event event,
 
 double SoundGenerator::GetPan() {
   return pan;
+}
+
+std::string SoundGenerator::StateJson(bool /*include_waveform*/) {
+  std::ostringstream js;
+  js << "{\"params\":{\"volume\":" << volume << ",\"pan\":" << pan << "}}";
+  return js.str();
 }
 
 void SoundGenerator::SetPan(double val) {

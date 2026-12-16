@@ -795,6 +795,8 @@ void Mixer::ProcessActionMessage(std::unique_ptr<AudioActionItem> action) {
     AddMidiMapping(action->mapped_id, action->mapped_param);
   else if (action->type == AudioAction::ENABLE_WEBSOCKET) {
     EnableWebSocket(action->general_val);
+  } else if (action->type == AudioAction::WS_QUERY) {
+    HandleWsQuery(*action);
   } else if (action->type == AudioAction::MIDI_MAP_SHOW)
     PrintMidiMappings();
   else if (action->type == AudioAction::MONITOR) {
@@ -1540,6 +1542,69 @@ std::string Mixer::WebsocketStatus() {
      << (websocket_enabled_ ? "on" : "off") << ", " << clients << " client"
      << (clients == 1 ? "" : "s") << " connected";
   return ss.str();
+}
+
+namespace {
+const char *SoundGenTypeName(int type) {
+  switch (type) {
+    case SUBSYNTH_TYPE:
+      return "subsynth";
+    case FMSYNTH_TYPE:
+      return "fmsynth";
+    case LOOPER_TYPE:
+      return "looper";
+    case DRUMSAMPLER_TYPE:
+      return "sample";
+    case DRUMSYNTH_TYPE:
+      return "drumsynth";
+    case WAVSYNTH_TYPE:
+      return "wavsynth";
+    case IMAGESOUNDER_TYPE:
+      return "imagesounder";
+    case CLOUD_TYPE:
+      return "cloud";
+    default:
+      return "unknown";
+  }
+}
+}  // namespace
+
+void Mixer::HandleWsQuery(const AudioActionItem &action) {
+  if (!websocket_server_ || websocket_server_->numConnections() == 0) return;
+  std::ostringstream js;
+  if (action.ws_query == "list") {
+    // Names live in the interpreter's environment (read here the same way
+    // the status display does).
+    std::map<int, std::string> names;
+    if (global_env) names = global_env->GetSoundGeneratorsById();
+    js << "{\"type\":\"gens\",\"gens\":[";
+    bool first = true;
+    for (int i = 0; i < sound_generators_idx_; i++) {
+      auto &sg = sound_generators_[i];
+      if (!sg) continue;
+      auto it = names.find(i);
+      std::string name =
+          it != names.end() ? it->second : "s" + std::to_string(i);
+      js << (first ? "" : ",") << "{\"id\":" << i << ",\"name\":\"" << name
+         << "\",\"gen_type\":\"" << SoundGenTypeName(sg->type)
+         << "\",\"active\":" << (sg->active ? "true" : "false") << "}";
+      first = false;
+    }
+    js << "]}";
+  } else if (action.ws_query == "state") {
+    if (!IsValidSoundgenNum(action.soundgen_num)) {
+      js << "{\"type\":\"state\",\"id\":" << action.soundgen_num
+         << ",\"error\":\"no such generator\"}";
+    } else {
+      auto &sg = sound_generators_[action.soundgen_num];
+      js << "{\"type\":\"state\",\"id\":" << action.soundgen_num
+         << ",\"gen_type\":\"" << SoundGenTypeName(sg->type)
+         << "\",\"state\":" << sg->StateJson(action.ws_waveform) << "}";
+    }
+  } else {
+    return;
+  }
+  websocket_server_->sendText(js.str());
 }
 
 void Mixer::BroadcastSpectrum(int sg_num, const std::vector<double> &bands) {

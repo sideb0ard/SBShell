@@ -549,6 +549,8 @@ struct Mixer {
   }
   // e.g. "websocket port 8080: audio stream on, 1 client connected"
   std::string WebsocketStatus();
+  // Answers a websocket client's "list" / "state" query (audio thread).
+  void HandleWsQuery(const AudioActionItem &action);
 };
 
 #endif  // MIXER_H

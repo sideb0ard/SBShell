@@ -117,7 +117,50 @@ static std::string ws_accept_key(const std::string& key) {
   return base64_encode(digest, 20);
 }
 
+// Client messages are small JSON commands; anything bigger is a bad client.
+constexpr uint64_t kMaxClientPayload = 1 << 20;
+
 }  // namespace
+
+bool DecodeWsFrames(std::string& buf, std::vector<WsFrame>& out) {
+  size_t pos = 0;
+  while (true) {
+    const size_t avail = buf.size() - pos;
+    if (avail < 2) break;
+    const auto* p = reinterpret_cast<const uint8_t*>(buf.data()) + pos;
+    const bool fin = p[0] & 0x80;
+    const uint8_t opcode = p[0] & 0x0F;
+    const bool masked = p[1] & 0x80;
+    uint64_t len = p[1] & 0x7F;
+    size_t header = 2;
+    if (len == 126) {
+      if (avail < 4) break;
+      len = (uint64_t(p[2]) << 8) | p[3];
+      header = 4;
+    } else if (len == 127) {
+      if (avail < 10) break;
+      len = 0;
+      for (int i = 0; i < 8; ++i) len = (len << 8) | p[2 + i];
+      header = 10;
+    }
+    if (len > kMaxClientPayload) return false;
+    const size_t mask_at = header;
+    if (masked) header += 4;
+    if (avail < header + len) break;  // wait for the rest
+
+    WsFrame frame;
+    frame.fin = fin;
+    frame.opcode = opcode;
+    frame.payload.assign(reinterpret_cast<const char*>(p + header), len);
+    if (masked) {
+      for (size_t i = 0; i < len; ++i) frame.payload[i] ^= p[mask_at + (i % 4)];
+    }
+    out.push_back(std::move(frame));
+    pos += header + len;
+  }
+  buf.erase(0, pos);
+  return true;
+}
 
 WebsocketServer::~WebsocketServer() {
   stop();
@@ -154,8 +197,25 @@ void WebsocketServer::run(int port) {
     fd_set fds;
     FD_ZERO(&fds);
     FD_SET(server_fd_, &fds);
+    int max_fd = server_fd_;
+    std::vector<int> client_fds;
+    {
+      std::lock_guard<std::mutex> lock(clients_mutex_);
+      for (const auto& c : clients_) client_fds.push_back(c.fd);
+    }
+    for (int fd : client_fds) {
+      FD_SET(fd, &fds);
+      max_fd = std::max(max_fd, fd);
+    }
     timeval tv{1, 0};  // 1 second timeout so we can check running_
-    if (::select(server_fd_ + 1, &fds, nullptr, nullptr, &tv) > 0) {
+    if (::select(max_fd + 1, &fds, nullptr, nullptr, &tv) <= 0) continue;
+
+    std::vector<int> readable;
+    for (int fd : client_fds)
+      if (FD_ISSET(fd, &fds)) readable.push_back(fd);
+    if (!readable.empty()) readFromClients(readable);
+
+    if (FD_ISSET(server_fd_, &fds)) {
       int client_fd = ::accept(server_fd_, nullptr, nullptr);
       if (client_fd >= 0) {
         // Prevent SIGPIPE when writing to a closed client
@@ -164,8 +224,11 @@ void WebsocketServer::run(int port) {
         setsockopt(client_fd, SOL_SOCKET, SO_NOSIGPIPE, &nosig, sizeof(nosig));
 #endif
         if (doHandshake(client_fd)) {
+          // A reused fd number must not inherit an old client's partial data.
+          read_bufs_.erase(client_fd);
+          partial_msgs_.erase(client_fd);
           std::lock_guard<std::mutex> lock(clients_mutex_);
-          clients_.push_back(client_fd);
+          clients_.push_back(Client{client_fd, true});
           std::cout << "WebSocket: client connected (" << clients_.size()
                     << " total)\n";
         } else {
@@ -183,8 +246,72 @@ void WebsocketServer::stop() {
   running_ = false;
   if (server_fd_ >= 0) ::shutdown(server_fd_, SHUT_RDWR);
   std::lock_guard<std::mutex> lock(clients_mutex_);
-  for (int fd : clients_) ::close(fd);
+  for (const auto& c : clients_) ::close(c.fd);
   clients_.clear();
+}
+
+void WebsocketServer::setTextHandler(TextHandler handler) {
+  text_handler_ = std::move(handler);
+}
+
+void WebsocketServer::setWantsAudio(int client_fd, bool wants) {
+  std::lock_guard<std::mutex> lock(clients_mutex_);
+  for (auto& c : clients_)
+    if (c.fd == client_fd) c.wants_audio = wants;
+}
+
+void WebsocketServer::dropClient(int fd) {
+  {
+    std::lock_guard<std::mutex> lock(clients_mutex_);
+    auto it = std::find_if(clients_.begin(), clients_.end(),
+                           [fd](const Client& c) { return c.fd == fd; });
+    if (it != clients_.end()) {
+      ::close(fd);
+      clients_.erase(it);
+      std::cout << "WebSocket: client disconnected\n";
+    }
+  }
+  read_bufs_.erase(fd);
+  partial_msgs_.erase(fd);
+}
+
+// Server thread only. Text messages are handed to text_handler_ outside the
+// clients lock, so the handler is free to call setWantsAudio().
+void WebsocketServer::readFromClients(const std::vector<int>& readable) {
+  for (int fd : readable) {
+    char tmp[16384];
+    ssize_t n = ::recv(fd, tmp, sizeof(tmp), 0);
+    if (n <= 0) {
+      dropClient(fd);
+      continue;
+    }
+    std::string& buf = read_bufs_[fd];
+    buf.append(tmp, n);
+
+    std::vector<WsFrame> frames;
+    if (!DecodeWsFrames(buf, frames)) {
+      dropClient(fd);
+      continue;
+    }
+    for (auto& frame : frames) {
+      if (frame.opcode == 0x8) {  // close
+        dropClient(fd);
+        break;
+      }
+      if (frame.opcode == 0x9) {  // ping -> pong
+        std::lock_guard<std::mutex> lock(clients_mutex_);
+        sendFrame(fd, 0xA, frame.payload.data(), frame.payload.size());
+        continue;
+      }
+      if (frame.opcode != 0x1 && frame.opcode != 0x0) continue;
+      std::string& msg = partial_msgs_[fd];
+      msg += frame.payload;
+      if (!frame.fin) continue;
+      std::string text = std::move(msg);
+      partial_msgs_.erase(fd);
+      if (text_handler_) text_handler_(fd, text);
+    }
+  }
 }
 
 size_t WebsocketServer::numConnections() {
@@ -250,7 +377,7 @@ bool WebsocketServer::sendFrame(int fd, uint8_t opcode, const void* data,
 }
 
 void WebsocketServer::sendData(const float* data, size_t byte_len) {
-  broadcast(0x2, data, byte_len);  // binary
+  broadcast(0x2, data, byte_len, /*audio=*/true);  // binary
 }
 
 void WebsocketServer::sendText(const std::string& text) {
@@ -259,17 +386,20 @@ void WebsocketServer::sendText(const std::string& text) {
 
 // The lock is held for the whole frame, so frames sent from different threads
 // (audio stream vs. text messages) never interleave on a socket.
-void WebsocketServer::broadcast(uint8_t opcode, const void* data, size_t len) {
+void WebsocketServer::broadcast(uint8_t opcode, const void* data, size_t len,
+                                bool audio) {
   std::lock_guard<std::mutex> lock(clients_mutex_);
   if (clients_.empty()) return;
 
   auto it = clients_.begin();
   while (it != clients_.end()) {
-    if (sendFrame(*it, opcode, data, len)) {
+    if (audio && !it->wants_audio) {
+      ++it;
+    } else if (sendFrame(it->fd, opcode, data, len)) {
       ++it;
     } else {
       std::cout << "WebSocket: client disconnected\n";
-      ::close(*it);
+      ::close(it->fd);
       it = clients_.erase(it);
     }
   }

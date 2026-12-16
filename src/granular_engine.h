@@ -78,6 +78,10 @@ class GranularEngine {
     return (int)grain_pool_.size();
   }
   int active_grains() const;
+  // For visualising (read-only): the whole pool, check .active.
+  const std::vector<SoundGrainSample>& grains() const {
+    return grain_pool_;
+  }
 
  private:
   std::vector<SoundGrainSample> grain_pool_;

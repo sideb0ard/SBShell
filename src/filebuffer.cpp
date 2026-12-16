@@ -1,6 +1,7 @@
 #include "filebuffer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 
 #include "utils.h"
@@ -13,6 +14,20 @@ void FileBuffer::ImportFile(std::string filename) {
   AudioBufferDetails deetz = ImportFileContents(audio_buffer_, filename);
   num_channels_ = deetz.num_channels;
   SetLoopLen(1);
+  ComputeOverview();
+}
+
+void FileBuffer::ComputeOverview() {
+  overview_.assign(kOverviewPoints, 0.0f);
+  const int ch = std::max(1, num_channels_);
+  const size_t frames = audio_buffer_.size() / ch;
+  if (frames == 0) return;
+  for (size_t f = 0; f < frames; f++) {
+    size_t slot = f * kOverviewPoints / frames;
+    float& peak = overview_[slot];
+    for (int c = 0; c < ch; c++)
+      peak = std::max(peak, (float)std::abs(audio_buffer_[f * ch + c]));
+  }
 }
 
 void FileBuffer::SetParam(std::string param, double value) {
