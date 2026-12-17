@@ -178,3 +178,23 @@ double Distortion::ProcessFoldback(double input) {
 
   return output;
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<Distortion> Distortion::UiParams() {
+#define P(...) SB_UI_PARAM(Distortion, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(Distortion, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<Distortion> kTable[] = {
+      P("drive", "main", "drive", kSlider, 1, 10, nullptr, s.drive_),
+      P("threshold", "main", "threshold", kSlider, 0.01, 1, nullptr,
+        s.threshold_),
+      P("mode", "main", "mode", kChoice, 0, 3,
+        "hard clip|soft clip|tube|foldback", static_cast<int>(s.mode_))};
+#undef P
+#undef T
+  return kTable;
+}
+
+void Distortion::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

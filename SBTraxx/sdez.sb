@@ -26,7 +26,8 @@ let init = fn()
   set sbdrum:cp_tone 600;
   load_preset(dx3, "gentlepipe");
   dx4 = fm();
-  load_preset(dx4, "WIRRRPL");
+  #load_preset(dx4, "WIRRRPL");
+  load_preset(dx4, "DUUURK");
 
   add_fx(dx, "sidechain", bd);
 
@@ -56,17 +57,30 @@ let PLAYblah_comp = comp()
     if (cntr == 12) {
       p2 # "";
     }
+    if (cntr == 13) {
+      BAS2blah_comp();
+    }
     if (cntr == 16) {
       sched(3840, 0, 1, 3840 * 2, "vol rocka %");
       p14 # rockablah_comp;
     }
+    if (cntr == 18) {
+      set rocka:scramble 1;
+    }
+    if (cntr == 19) {
+      set rocka:reverse 1;
+    }
     if (cntr == 20) {
-      send("delay", rocka);
+      #send("delay", rocka);
       p2 # mfblah_comp;
     }
     if (cntr == 29) {
       p15 # hhblah_comp;
       sched(0, 1, 0, 3840, "vol rocka %");
+      BAS2blah_comp();
+    }
+    if (cntr == 30) {
+      BAS2blah_comp();
     }
     if (cntr == 32) {
       p13 # dxblah_comp;
@@ -76,6 +90,7 @@ let PLAYblah_comp = comp()
     if (cntr == 40) {
       p13 # "";
       p2 # "";
+      p20 # BASblah_comp;
     }
     if (cntr == 41) {
       p2 # mfblah_comp;
@@ -84,10 +99,12 @@ let PLAYblah_comp = comp()
     }
     if (cntr == 42) {
       p1 # granblah_comp;
-      p20 # BASblah_comp;
     }
     if (cntr == 46) {
       p1 # "";
+    }
+    if (cntr == 50) {
+      p20 # BAS2blah_comp();
     }
     if (cntr == 60) {
       p2 # "";
@@ -638,6 +655,59 @@ let BASblah_comp = comp()
           }
         }
         note_on_at(dx4, note, i * pp, dur = 250);
+      }
+    }
+  }
+}
+
+let BAS2blah_comp = comp()
+{
+  setup()
+  {
+    let F = down([65, 69, 72], 36);
+    let B = down([71, 74, 77], 36);
+    let D = down([74, 77, 81], 36);
+
+    let bas1 =  [1, 0, 0, 1,  1, 0, 0, 0,  0, 0, 1, 0,  0, 0, 1, 0];
+    let bas2 =  [0, 0, 0, 0,  1, 0, 1, 0,  0, 1, 0, 0,  1, 0, 0, 0];
+    let bas3 =  [0, 0, 0, 1,  0, 0, 1, 0,  0, 0, 0, 0,  1, 0, 0, 0];
+
+
+    let freqr = 0.4;
+    let inck = freqr * TWO_PI / 16;
+    let tx = 0;
+  }
+  run()
+  {
+    let chrd = F;
+    if (count % 4 ==2) {
+      chrd = B;
+    }
+    if (count % 4 ==3) {
+      chrd = D;
+    }
+    let bas = bas1;
+    if (count % 3 == 1) {
+      bas = bas2;
+    }
+    if (count % 5 == 4) {
+      bas = bas3;
+    }
+    for (let i = 0; i < 16; i++) {
+      let v = sin(tx);
+      tx = tx + inck;
+      let dr = scale(v, -1, 1, 10, 350);
+
+      if (bas[i] == 1) {
+        let note = chrd[0];
+        if (i > 7) {
+          if (i < 12) {
+            note = chrd[2];
+          } else {
+            note = chrd[1];
+          }
+        }
+        note_on_at(dx4, note, i * pp, dur = dr);
       }
     }
   }

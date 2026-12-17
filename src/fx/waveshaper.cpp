@@ -86,3 +86,25 @@ double WaveShaper::ProcessAudio(double input) {
   }
   return xn;
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<WaveShaper> WaveShaper::UiParams() {
+#define P(...) SB_UI_PARAM(WaveShaper, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(WaveShaper, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<WaveShaper> kTable[] = {
+      P("k_pos", "main", "positive k", kLog, 0.1, 20, nullptr,
+        s.m_arc_tan_k_pos),
+      P("k_neg", "main", "negative k", kLog, 0.1, 20, nullptr,
+        s.m_arc_tan_k_neg),
+      P("stages", "main", "stages", kInt, 1, 10, nullptr, s.m_stages),
+      P("invert", "main", "invert stages", kToggle, 0, 1, nullptr,
+        s.m_invert_stages)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void WaveShaper::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

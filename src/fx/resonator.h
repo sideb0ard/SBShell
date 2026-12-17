@@ -5,6 +5,8 @@
 
 #include <string>
 
+#include "ui_schema.h"
+
 // Resonator: a comb filter tuned to a MIDI note. Whatever goes in rings at
 // that pitch and its harmonics - drums turn tuned/metallic, pads pick up a
 // drone in key. A one-pole lowpass inside the feedback loop sets brightness
@@ -15,6 +17,11 @@ class Resonator : public Fx {
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "resonator";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<Resonator> UiParams();
 
  private:
   // One channel of comb + damping filter.
@@ -32,8 +39,8 @@ class Resonator : public Fx {
   };
 
   void Update();
-  void TuneComb(Comb &c, double note) const;
-  double ProcessChannel(Comb &c, double in);
+  void TuneComb(Comb& c, double note) const;
+  double ProcessChannel(Comb& c, double in);
 
   double note_{57};      // MIDI note (fractional ok), A3 = 220Hz
   double decay_{1.0};    // seconds to fall 60dB

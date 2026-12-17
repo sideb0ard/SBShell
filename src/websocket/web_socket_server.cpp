@@ -392,6 +392,15 @@ void WebsocketServer::sendText(const std::string& text) {
   broadcast(0x1, text.data(), text.size());  // text
 }
 
+void WebsocketServer::sendTextTo(int client_fd, const std::string& text) {
+  std::lock_guard<std::mutex> lock(clients_mutex_);
+  for (const auto& c : clients_) {
+    // A failed send isn't handled here: the next read on this client sees the
+    // disconnect and drops it in the usual way.
+    if (c.fd == client_fd) sendFrame(c.fd, 0x1, text.data(), text.size());
+  }
+}
+
 // The lock is held for the whole frame, so frames sent from different threads
 // (audio stream vs. text messages) never interleave on a socket.
 void WebsocketServer::broadcast(uint8_t opcode, const void* data, size_t len,

@@ -7,6 +7,7 @@
 #include "delayapf.h"
 #include "fx.h"
 #include "lpfcombfilter.h"
+#include "ui_schema.h"
 
 class Reverb : public Fx {
  public:
@@ -14,6 +15,11 @@ class Reverb : public Fx {
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "reverb";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<Reverb> UiParams();
 
  private:
   void Init();

@@ -67,6 +67,9 @@ class SoundGenerator {
   // so only use UiState's Add* helpers and string literals. The default
   // sends volume and pan.
   virtual void CaptureUi(UiState& out, bool include_waveform);
+  // Adds each effect (fx0, fx1, ...) and its params. Never blocks: if the
+  // effects are being changed right now, sends none this time.
+  void CaptureFxUi(UiState& out);
 
   void ParseMidiEvent(midi_event ev, mixer_timing_info tinfo);
 

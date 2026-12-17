@@ -27,6 +27,7 @@ namespace ws_control {
 struct ParsedMessage {
   std::unique_ptr<AudioActionItem> action;  // null if nothing to queue
   std::optional<bool> wants_audio;          // set by "hello"
+  bool wants_schema{false};                 // "schema": reply to the sender
   std::string error;                        // non-empty if rejected
 };
 

@@ -7,6 +7,7 @@
 #include "envelope_detector.h"
 #include "fx.h"
 #include "lpfcombfilter.h"
+#include "ui_schema.h"
 
 enum { COMP, LIMIT, EXPAND, GATE };
 
@@ -16,6 +17,11 @@ class DynamicsProcessor : public Fx {
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "compressor";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<DynamicsProcessor> UiParams();
 
   void SetExternalSource(unsigned int val);
   void SetExternalVoice(int voice);  // -1 = full mix, 0-8 = drum voice index

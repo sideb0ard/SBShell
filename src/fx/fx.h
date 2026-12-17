@@ -6,6 +6,8 @@
 
 #include <string>
 
+#include "ui_state.h"
+
 enum class fx_type {
   NONE = -1,
 
@@ -59,6 +61,13 @@ class Fx {
   virtual void SetParam(std::string name, double val) = 0;
 
   virtual void EventNotify(broadcast_event event, mixer_timing_info tinfo);
+
+  // For UIs: the add_fx name ("delay", "reverb", ...) and the current param
+  // values. CaptureUi runs on the audio thread: see SoundGenerator::CaptureUi.
+  virtual const char* UiType() const {
+    return "fx";
+  }
+  virtual void CaptureUi(SBAudio::UiState::Fx& /*out*/) const {}
 
  public:
   fx_type type_{fx_type::NONE};

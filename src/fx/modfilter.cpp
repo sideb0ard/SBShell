@@ -255,3 +255,30 @@ void ModFilter::SetParam(std::string name, double val) {
     printf("Unknown parameter '%s' for ModFilter\n", name.c_str());
   }
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<ModFilter> ModFilter::UiParams() {
+#define P(...) SB_UI_PARAM(ModFilter, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(ModFilter, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<ModFilter> kTable[] = {
+      P("depthfc", "main", "cutoff depth %", kSlider, 0, 100, nullptr,
+        s.m_mod_depth_fc_),
+      P("ratefc", "main", "cutoff rate Hz", kLog, 0.02, 10, nullptr,
+        s.m_mod_rate_fc_),
+      P("depthq", "main", "q depth %", kSlider, 0, 100, nullptr,
+        s.m_mod_depth_q_),
+      P("rateq", "main", "q rate Hz", kLog, 0.02, 10, nullptr, s.m_mod_rate_q_),
+      P("lfo", "main", "lfo wave", kChoice, 0, 3, "sine|saw up|saw down|tri",
+        s.m_lfo_waveform_),
+      P("phase", "main", "stereo phase", kChoice, 0, 1, "normal|quad",
+        s.m_lfo_phase_),
+      P("mix", "main", "wet %", kSlider, 0, 100, nullptr, s.m_wet_mix_)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void ModFilter::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

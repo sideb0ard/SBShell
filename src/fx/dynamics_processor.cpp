@@ -311,3 +311,38 @@ void DynamicsProcessor::SetParam(std::string name, double val) {
   else if (name == "extsource")
     SetExternalSource(val);
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<DynamicsProcessor> DynamicsProcessor::UiParams() {
+#define P(...) SB_UI_PARAM(DynamicsProcessor, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(DynamicsProcessor, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<DynamicsProcessor> kTable[] = {
+      P("type", "main", "type", kChoice, 0, 3,
+        "compressor|limiter|expander|gate", s.m_processor_type_),
+      P("threshold", "main", "threshold dB", kSlider, -60, 0, nullptr,
+        s.m_threshold_),
+      P("ratio", "main", "ratio", kLog, 1, 20, nullptr, s.m_ratio_),
+      P("attackms", "main", "attack ms", kLog, 1, 300, nullptr, s.m_attack_ms_),
+      P("releasems", "main", "release ms", kLog, 20, 5000, nullptr,
+        s.m_release_ms_),
+      P("kneewidth", "main", "knee dB", kSlider, 0, 20, nullptr,
+        s.m_knee_width_),
+      P("inputgain", "main", "input dB", kSlider, -12, 20, nullptr,
+        s.m_inputgain_db_),
+      P("outputgain", "main", "makeup dB", kSlider, 0, 20, nullptr,
+        s.m_outputgain_db_),
+      P("lookahead", "main", "lookahead ms", kSlider, 0, 300, nullptr,
+        s.m_lookahead_delay_ms_),
+      P("stereolink", "main", "stereo link", kToggle, 0, 1, nullptr,
+        s.m_stereo_link_),
+      P("mode", "main", "detector", kChoice, 0, 1, "digital|analog",
+        s.m_time_constant_)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void DynamicsProcessor::CaptureUi(SBAudio::UiState::Fx &out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

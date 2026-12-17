@@ -10,6 +10,7 @@
 #include "filter_moogladder.h"
 #include "fx/stereodelay.h"
 #include "soundgenerator.h"
+#include "ui_schema.h"
 
 namespace SBAudio {
 
@@ -27,6 +28,8 @@ class DrumSampler : public SoundGenerator {
   void NoteOn(midi_event ev) override;
   void NoteOff(midi_event ev) override;
   void SetParam(std::string name, double val) override;
+  static ::SBAudio::UiTable<DrumSampler> UiParams();
+  void CaptureUi(UiState& out, bool include_waveform) override;
   void PitchBend(midi_event ev) override;
 
   bool ImportFile(std::string filename);

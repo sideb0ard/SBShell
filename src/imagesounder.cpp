@@ -109,3 +109,26 @@ std::string ImageSounder::Status() {
 }
 
 }  // namespace SBAudio
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this generator (see ui_schema.h).
+namespace SBAudio {
+UiTable<ImageSounder> ImageSounder::UiParams() {
+#define P(...) SB_UI_PARAM(ImageSounder, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(ImageSounder, __VA_ARGS__)
+  static constexpr UiDef<ImageSounder> kTable[] = {
+      P("speed", "scan", "samples/column", kLog, 16, 8192, nullptr,
+        s.samples_per_col_),
+      P("lo", "scan", "low Hz", kLog, 20, 2000, nullptr, s.lo_freq_),
+      P("hi", "scan", "high Hz", kLog, 200, 20000, nullptr, s.hi_freq_),
+      P("gain", "scan", "gain", kSlider, 0, 2, nullptr, s.gain_)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void ImageSounder::CaptureUi(UiState& out, bool /*include_waveform*/) {
+  SoundGenerator::CaptureUi(out, false);  // volume, pan
+  CaptureUiParams(*this, UiParams(), out);
+}
+}  // namespace SBAudio

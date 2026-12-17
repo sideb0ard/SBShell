@@ -3,6 +3,8 @@
 #include <defjams.h>
 #include <fx/fx.h>
 
+#include "ui_schema.h"
+
 // Distortion modes
 enum class DistortionMode {
   HARD_CLIP = 0,  // Hard clipping (brick wall limiter)
@@ -18,6 +20,11 @@ class Distortion : public Fx {
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "distort";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<Distortion> UiParams();
 
  private:
   void Init();

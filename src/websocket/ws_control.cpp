@@ -5,6 +5,7 @@
 #include <sstream>
 #include <tsqueue.hpp>
 
+#include "ui_schema.h"
 #include "websocket/web_socket_server.h"
 
 extern Tsqueue<std::unique_ptr<AudioActionItem>> audio_queue;
@@ -45,6 +46,13 @@ ParsedMessage ParseClientMessage(const std::string& text) {
     return result;
   }
 
+  // The schema is the same for the whole run: answered from here, without the
+  // audio thread.
+  if (type == "schema") {
+    result.wants_schema = true;
+    return result;
+  }
+
   if (type == "list") {
     auto action = std::make_unique<AudioActionItem>(AudioAction::WS_QUERY);
     action->ws_query = "list";
@@ -77,13 +85,18 @@ ParsedMessage ParseClientMessage(const std::string& text) {
     action->fx_id = -1;
     int buf = -1;
     if (GetInt(msg, "buf", buf)) action->buf_id = buf;
+    // "fx": N targets the generator's fxN (set gen:fxN:param); param
+    // "active" turns it on or off.
+    int fx = -1;
+    if (GetInt(msg, "fx", fx) && fx >= 0) action->fx_id = fx;
     action->param_name = param->get<std::string>();
     action->param_val = FormatValue(value->get<double>());
     result.action = std::move(action);
   } else if (type == "note") {
     int note = -1;
-    if (!GetInt(msg, "note", note) || note < 1 || note > 127) {
-      result.error = "note needs a MIDI note 1-127";
+    // 0 is a real note: the drumsynth's kick.
+    if (!GetInt(msg, "note", note) || note < 0 || note > 127) {
+      result.error = "note needs a MIDI note 0-127";
       return result;
     }
     const bool on = msg.value("on", true);
@@ -109,6 +122,8 @@ void HandleClientMessage(WebsocketServer& server, int client_fd,
     return;
   }
   if (parsed.wants_audio) server.setWantsAudio(client_fd, *parsed.wants_audio);
+  if (parsed.wants_schema)
+    server.sendTextTo(client_fd, SBAudio::UiSchemaJson());
   if (parsed.action) audio_queue.push(std::move(parsed.action));
 }
 

@@ -307,3 +307,22 @@ void Reverb::SetCombDelayMsec(int comb_num, double val) {
   } else
     printf("Val must be between 0 and 100, Combs 1-8\n");
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<Reverb> Reverb::UiParams() {
+#define P(...) SB_UI_PARAM(Reverb, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(Reverb, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<Reverb> kTable[] = {
+      P("reverbtime", "main", "decay ms", kSlider, 0, 5000, nullptr, s.m_rt60),
+      P("predelayms", "main", "pre-delay ms", kSlider, 0, 100, nullptr,
+        s.m_pre_delay_msec),
+      P("wetmx", "main", "wet %", kSlider, 0, 100, nullptr, s.m_wet_pct)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void Reverb::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

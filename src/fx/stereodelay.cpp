@@ -298,3 +298,30 @@ void StereoDelay::SetSyncLen(unsigned int len) {
   }
   if (sync_) SyncTempo();
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<StereoDelay> StereoDelay::UiParams() {
+#define P(...) SB_UI_PARAM(StereoDelay, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(StereoDelay, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<StereoDelay> kTable[] = {
+      P("ms", "main", "time ms", kLog, 1, 2000, nullptr, s.m_delay_time_ms_),
+      P("fb", "main", "feedback %", kSlider, -100, 100, nullptr,
+        s.m_feedback_percent_),
+      P("rat", "main", "L/R ratio", kSlider, -0.99, 0.99, nullptr,
+        s.m_delay_ratio_),
+      P("mx", "main", "wet", kSlider, 0, 1, nullptr, s.m_wet_mix_),
+      P("mode", "main", "mode", kChoice, 0, 3, "norm|tap1|tap2|pingpong",
+        static_cast<int>(s.m_mode_)),
+      P("sync", "main", "tempo sync", kToggle, 0, 1, nullptr, s.sync_),
+      P("sync_len", "main", "sync length", kChoice, 0, 3, "off|1/4|1/8|1/16",
+        static_cast<int>(s.sync_len_)),
+      T("reset", "main", "reset")};
+#undef P
+#undef T
+  return kTable;
+}
+
+void StereoDelay::CaptureUi(SBAudio::UiState::Fx &out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

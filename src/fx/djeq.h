@@ -5,12 +5,19 @@
 
 #include <memory>
 
+#include "ui_schema.h"
+
 class DjEq : public Fx {
  public:
   DjEq();
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "djeq";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<DjEq> UiParams();
 
  private:
   // HPF - rolls off bass (lo knob)

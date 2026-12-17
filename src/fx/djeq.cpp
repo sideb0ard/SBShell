@@ -61,3 +61,21 @@ std::string DjEq::Status() {
      << "hz  gain:" << gain_;
   return ss.str();
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<DjEq> DjEq::UiParams() {
+#define P(...) SB_UI_PARAM(DjEq, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(DjEq, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<DjEq> kTable[] = {
+      P("lo", "main", "bass cut Hz", kLog, 20, 2000, nullptr, s.lo_freq_),
+      P("hi", "main", "treble cut Hz", kLog, 500, 18000, nullptr, s.hi_freq_),
+      P("gain", "main", "gain", kSlider, 0, 2, nullptr, s.gain_)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void DjEq::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

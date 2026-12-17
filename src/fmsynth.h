@@ -14,6 +14,8 @@
 #include <string>
 #include <vector>
 
+#include "ui_schema.h"
+
 static const char FM_PRESET_FILENAME_JSON[] = "settings/fm_presets.json";
 
 namespace SBAudio {
@@ -112,6 +114,8 @@ class FMSynth : public SoundGenerator {
   void PitchBend(midi_event ev) override;
   void Randomize() override;
   void SetParam(std::string name, double val) override;
+  static ::SBAudio::UiTable<FMSynth> UiParams();
+  void CaptureUi(UiState& out, bool include_waveform) override;
   void LoadPreset(std::string preset_name,
                   std::map<std::string, double> preset) override;
   void Save(std::string preset_name) override;
@@ -142,7 +146,7 @@ class FMSynth : public SoundGenerator {
 
   void ResetVoices();
 
-  bool CheckIfPresetExists(char *preset_to_find);
+  bool CheckIfPresetExists(char* preset_to_find);
 
   void SetBitwise(bool b);
   void SetBitwiseMode(int mode);

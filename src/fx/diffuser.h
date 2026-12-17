@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "fx.h"
+#include "ui_schema.h"
 
 class Diffuser : public Fx {
  public:
@@ -31,6 +32,11 @@ class Diffuser : public Fx {
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "diffuser";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<Diffuser> UiParams();
   void EventNotify(broadcast_event event, mixer_timing_info tinfo) override;
 
   void SetParameters(const Parameters& params);
@@ -100,6 +106,9 @@ class Diffuser : public Fx {
     double Process();
     double GetCurrent() const {
       return current_;
+    }
+    double GetTarget() const {
+      return target_;
     }
     void Reset(double value);
 

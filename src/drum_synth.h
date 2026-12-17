@@ -8,6 +8,7 @@
 #include "defjams.h"
 #include "drum_synth_modules.h"
 #include "soundgenerator.h"
+#include "ui_schema.h"
 
 // Per-instrument preset files
 static const char DRUM_KITS_FILENAME[] = "settings/drum_kits.json";
@@ -282,10 +283,12 @@ class DrumSynth : public SoundGenerator {
   void Stop() override;
   void Randomize() override;
   // Re-rolls one part ("bd","sd",...); false for an unknown part.
-  bool RandomizePart(const std::string &part);
+  bool RandomizePart(const std::string& part);
   void NoteOn(midi_event ev) override;
   void NoteOff(midi_event ev) override;
   void SetParam(std::string name, double val) override;
+  static ::SBAudio::UiTable<DrumSynth> UiParams();
+  void CaptureUi(UiState& out, bool include_waveform) override;
   void SetVolume(double v) override;
   void SetPan(double p) override;
   void PrintSettings(DrumSettings settings);

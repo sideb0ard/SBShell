@@ -2,6 +2,8 @@
 
 #include <fx/fx.h>
 
+#include "ui_schema.h"
+
 // LoFiCrusher: Unified bit depth and sample rate reduction
 // Combines the best features of BitCrush and Decimate
 class LoFiCrusher : public Fx {
@@ -10,6 +12,11 @@ class LoFiCrusher : public Fx {
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "lofi";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<LoFiCrusher> UiParams();
 
  private:
   void Init();

@@ -22,14 +22,13 @@ namespace SBAudio {
 DrumSampler::DrumSampler(std::string filename) {
   // Cache filename to avoid reading from file_buffer_ in audio thread
   cached_filename_ = filename;
+  type = DRUMSAMPLER_TYPE;  // set before the early return below
 
   if (!ImportFile(filename)) {
     // ugh!
     active = false;
     return;
   }
-
-  type = DRUMSAMPLER_TYPE;
 
   eg.SetEgMode(ANALOG);
   eg.SetAttackTimeMsec(0);
@@ -61,7 +60,7 @@ StereoVal DrumSampler::GenNext(mixer_timing_info tinfo) {
     return out;
   }
 
-  std::vector<double> *audio_buffer = file_buffer_->GetAudioBuffer();
+  std::vector<double>* audio_buffer = file_buffer_->GetAudioBuffer();
   double amp = scaleybum(0, 127, 0, 1, velocity);
 
   // Variable-rate playback with linear interpolation
@@ -219,4 +218,51 @@ void DrumSampler::SetParam(std::string name, double val) {
   }
 }
 
+}  // namespace SBAudio
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this generator (see ui_schema.h).
+namespace SBAudio {
+UiTable<DrumSampler> DrumSampler::UiParams() {
+#define P(...) SB_UI_PARAM(DrumSampler, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(DrumSampler, __VA_ARGS__)
+  static constexpr UiDef<DrumSampler> kTable[] = {
+      P("pitch", "play", "pitch ratio", kLog, 0.25, 4, nullptr,
+        s.file_buffer_ ? s.file_buffer_->pitch_ratio_.load() : 1.0),
+      P("reverse", "play", "reverse", kToggle, 0, 1, nullptr, s.reverse_mode),
+      P("attack_ms", "envelope", "attack", kLog, 1, 5000, nullptr,
+        s.eg.m_attack_time_msec),
+      P("decay_ms", "envelope", "decay", kLog, 1, 5000, nullptr,
+        s.eg.m_decay_time_msec),
+      P("release_ms", "envelope", "release", kLog, 1, 5000, nullptr,
+        s.eg.m_release_time_msec)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void DrumSampler::CaptureUi(UiState& out, bool include_waveform) {
+  SoundGenerator::CaptureUi(out, false);  // volume, pan
+  CaptureUiParams(*this, UiParams(), out);
+  out.detailed = true;
+  out.active = active;
+  if (file_buffer_) {
+    UiState::Buf* b = out.AddBuf();
+    if (b) {
+      UiState::SetBufFile(*b, file_buffer_->filename_);
+      const double size = (double)file_buffer_->GetAudioBuffer()->size();
+      UiState::AddBufParam(
+          *b, "playhead",
+          size > 0 ? file_buffer_->audio_buffer_read_idx_ / size : 0.0);
+      UiState::AddBufParam(*b, "seconds",
+                           size / file_buffer_->num_channels_ / SAMPLE_RATE);
+      if (include_waveform) {
+        const auto& ov = file_buffer_->overview_;
+        const int n = std::min((int)ov.size(), UiState::kMaxWaveform);
+        std::copy(ov.begin(), ov.begin() + n, b->waveform.begin());
+        b->waveform_len = n;
+      }
+    }
+  }
+}
 }  // namespace SBAudio

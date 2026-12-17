@@ -8,6 +8,8 @@
 
 #include <cmath>
 
+#include "ui_schema.h"
+
 enum DelayMode {
 
   norm,
@@ -30,6 +32,11 @@ class StereoDelay : public Fx {
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char *UiType() const override {
+    return "delay";
+  }
+  void CaptureUi(SBAudio::UiState::Fx &out) const override;
+  static SBAudio::UiTable<StereoDelay> UiParams();
 
   void SetMode(unsigned mode);
   void SetDelayTimeMs(double delay_ms);

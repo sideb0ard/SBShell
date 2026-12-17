@@ -134,3 +134,24 @@ std::string Resonator::Status() {
      << " mx:" << wet_mix_ << " glide:" << glide_ms_ << " spread:" << spread_;
   return ss.str();
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<Resonator> Resonator::UiParams() {
+#define P(...) SB_UI_PARAM(Resonator, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(Resonator, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<Resonator> kTable[] = {
+      P("note", "main", "note", kSlider, kMinNote, kMaxNote, nullptr, s.note_),
+      P("decay", "main", "ring s", kLog, 0.01, 30, nullptr, s.decay_),
+      P("damp", "main", "damp", kSlider, 0, 1, nullptr, s.damp_),
+      P("mx", "main", "wet", kSlider, 0, 1, nullptr, s.wet_mix_),
+      P("glide", "main", "glide ms", kSlider, 0, 2000, nullptr, s.glide_ms_),
+      P("spread", "main", "spread ¢", kSlider, -100, 100, nullptr, s.spread_)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void Resonator::CaptureUi(SBAudio::UiState::Fx &out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

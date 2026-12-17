@@ -4,6 +4,8 @@
 #include <fx/fx.h>
 #include <wt_oscillator.h>
 
+#include "ui_schema.h"
+
 enum class ModDelayAlgorithm { kFlanger, kChorus, kVibrato };
 
 class ModDelay : public Fx {
@@ -12,6 +14,11 @@ class ModDelay : public Fx {
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "moddelay";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<ModDelay> UiParams();
 
  private:
   void Init();

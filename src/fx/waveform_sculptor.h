@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "fx.h"
+#include "ui_schema.h"
 
 // Landmark generation methods
 enum class LandmarkStyle {
@@ -43,6 +44,11 @@ class WaveformSculptor : public Fx {
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "sculptor";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<WaveformSculptor> UiParams();
 
  private:
   void Init();

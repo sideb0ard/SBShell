@@ -542,7 +542,7 @@ static std::string help_viz() {
   ss << ANSI_COLOR_WHITE << "  help spectrum   " << COOL_COLOR_ORANGE << "- frequency levels of a sound generator, as an array\n";
   ss << ANSI_COLOR_WHITE << "  help phasor     " << COOL_COLOR_ORANGE << "- phasor signals to visualize\n";
   ss << ANSI_COLOR_WHITE << "  websock(true)   " << COOL_COLOR_ORANGE << "- stream audio to the jsEQ browser analyzer/oscilloscope\n";
-  ss << ANSI_COLOR_WHITE << "  jsEQ tabs       " << COOL_COLOR_ORANGE << "- '+ new soundgen viz' controls a running generator (cloud has a full panel)\n\n";
+  ss << ANSI_COLOR_WHITE << "  jsEQ tabs       " << COOL_COLOR_ORANGE << "- '+ new soundgen viz': a panel for any running generator and its effects\n\n";
 
   ss << ANSI_COLOR_RESET;
   return ss.str();
@@ -555,25 +555,25 @@ static std::string help_fmsynth() {
   ss << ANSI_COLOR_WHITE << "  let dx = fmsynth()            " << COOL_COLOR_ORANGE << "- Create 4-op FM synth\n";
   ss << ANSI_COLOR_WHITE << "  set dx:algo 0                 " << COOL_COLOR_ORANGE << "- Algorithm 0-7 (see algoz() for diagram)\n";
   ss << ANSI_COLOR_WHITE << "  rand(dx)                      " << COOL_COLOR_ORANGE << "- Random patch: pluck/keys/pad/bass/bell, built by FM rules\n";
-  ss << ANSI_COLOR_WHITE << "  set dx:porta 0.01             " << COOL_COLOR_ORANGE << "- Portamento rate (0=off)\n";
+  ss << ANSI_COLOR_WHITE << "  set dx:porta 50               " << COOL_COLOR_ORANGE << "- Glide time in ms (0=off)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:pitchrange 2           " << COOL_COLOR_ORANGE << "- Pitch bend range (semitones)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:legato 1               " << COOL_COLOR_ORANGE << "- Legato mode\n";
   ss << ANSI_COLOR_WHITE << "  set dx:vel2att 1              " << COOL_COLOR_ORANGE << "- Velocity controls attack\n";
   ss << ANSI_COLOR_WHITE << "  set dx:note2dec 1             " << COOL_COLOR_ORANGE << "- Note pitch controls decay\n";
   ss << COOL_COLOR_GREEN << "  Per-operator (N = 1-4):\n";
-  ss << ANSI_COLOR_WHITE << "  set dx:oNwav 0                " << COOL_COLOR_ORANGE << "- Waveform: 0=sine 1=tri 2=saw 3=sq 4=half-sine\n";
+  ss << ANSI_COLOR_WHITE << "  set dx:oNwav 0                " << COOL_COLOR_ORANGE << "- Waveform: 0=sine 1-3=saw 4=tri 5=square 6=noise 7=pink\n";
   ss << ANSI_COLOR_WHITE << "  set dx:oNrat 1.0              " << COOL_COLOR_ORANGE << "- Frequency ratio (e.g. 0.5=sub, 4.7=bells)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:oNdet 0.0              " << COOL_COLOR_ORANGE << "- Fine detune (cents)\n";
-  ss << ANSI_COLOR_WHITE << "  set dx:oNsus 0.7              " << COOL_COLOR_ORANGE << "- Sustain level (0.0-1.0)\n";
+  ss << ANSI_COLOR_WHITE << "  set dx:oNsus 1                " << COOL_COLOR_ORANGE << "- Hold at sustain (0/1)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:opNfreq 440            " << COOL_COLOR_ORANGE << "- Override: fixed freq instead of ratio\n";
   ss << ANSI_COLOR_WHITE << "  set dx:op4fb 0               " << COOL_COLOR_ORANGE << "- Op4 self-feedback (0-70; op1-3 fb disabled)\n";
-  ss << ANSI_COLOR_WHITE << "  set dx:opNout 1.0             " << COOL_COLOR_ORANGE << "- Output level (0.0-1.0)\n";
+  ss << ANSI_COLOR_WHITE << "  set dx:opNout 75              " << COOL_COLOR_ORANGE << "- Output level (0-99)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:eNatt 5                " << COOL_COLOR_ORANGE << "- Attack  (ms)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:eNdec 200              " << COOL_COLOR_ORANGE << "- Decay   (ms)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:eNsus 0.5              " << COOL_COLOR_ORANGE << "- Sustain (0.0-1.0)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:eNrel 300              " << COOL_COLOR_ORANGE << "- Release (ms)\n";
   ss << COOL_COLOR_GREEN << "  LFO (l1_*):\n";
-  ss << ANSI_COLOR_WHITE << "  set dx:l1_wav 0               " << COOL_COLOR_ORANGE << "- Waveform: 0=sine 1=tri 2=saw 3=sq\n";
+  ss << ANSI_COLOR_WHITE << "  set dx:l1_wav 0               " << COOL_COLOR_ORANGE << "- 0=sine 1=saw up 2=saw down 3=tri 4=square 5=expo 6=s&h 7=quant s&h\n";
   ss << ANSI_COLOR_WHITE << "  set dx:l1_rate 2.0            " << COOL_COLOR_ORANGE << "- Rate (Hz)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:l1_int 0.5             " << COOL_COLOR_ORANGE << "- Depth (0.0-1.0)\n";
   ss << ANSI_COLOR_WHITE << "  set dx:l1_dest1 1             " << COOL_COLOR_ORANGE << "- Route to op1: 0=off 1=amp (tremolo) 2=vibrato; dest2-4 other ops\n";
@@ -588,17 +588,17 @@ static std::string help_subsynth() {
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n";
   ss << ANSI_COLOR_WHITE << "  let sb = subsynth()           " << COOL_COLOR_ORANGE << "- Create subtractive synth\n";
   ss << COOL_COLOR_GREEN << "  Oscillators (N = 1-4):\n";
-  ss << ANSI_COLOR_WHITE << "  set sb:oscN 0                 " << COOL_COLOR_ORANGE << "- Waveform: 0=sine 1=saw 2=sq 3=tri 4=noise\n";
+  ss << ANSI_COLOR_WHITE << "  set sb:voice 0                " << COOL_COLOR_ORANGE << "- Osc waves: 0=saw3 1=sqr3 2=saw2sqr 3=tri2saw 4=tri2sqr 5=sin2sqr\n";
   ss << ANSI_COLOR_WHITE << "  set sb:oNamp 0.8              " << COOL_COLOR_ORANGE << "- Oscillator level (0.0-1.0)\n";
-  ss << ANSI_COLOR_WHITE << "  set sb:oNoct 0                " << COOL_COLOR_ORANGE << "- Octave offset (-3 to 3)\n";
+  ss << ANSI_COLOR_WHITE << "  set sb:oNoct 0                " << COOL_COLOR_ORANGE << "- Same as octave: shifts all oscillators\n";
   ss << ANSI_COLOR_WHITE << "  set sb:oNsemi 0               " << COOL_COLOR_ORANGE << "- Semitone offset\n";
-  ss << ANSI_COLOR_WHITE << "  set sb:o1cents 0              " << COOL_COLOR_ORANGE << "- Fine detune (cents, osc1 only)\n";
-  ss << ANSI_COLOR_WHITE << "  set sb:pw 0.5                 " << COOL_COLOR_ORANGE << "- Pulse width for sq oscillators (0.0-1.0)\n";
-  ss << ANSI_COLOR_WHITE << "  set sb:subosc 0.3             " << COOL_COLOR_ORANGE << "- Sub oscillator level (one octave below osc1)\n";
+  ss << ANSI_COLOR_WHITE << "  set sb:detune 5               " << COOL_COLOR_ORANGE << "- Fine detune in cents (oNcents does nothing)\n";
+  ss << ANSI_COLOR_WHITE << "  set sb:pw 0.5                 " << COOL_COLOR_ORANGE << "- Pulse width for sq oscillators (1-99 %)\n";
+  ss << ANSI_COLOR_WHITE << "  set sb:subosc -12             " << COOL_COLOR_ORANGE << "- Sub oscillator level in dB (-96=off)\n";
   ss << ANSI_COLOR_WHITE << "  set sb:noisedb -60            " << COOL_COLOR_ORANGE << "- Noise floor mix (dB, -96=off)\n";
   ss << ANSI_COLOR_WHITE << "  set sb:detune 0.02            " << COOL_COLOR_ORANGE << "- Global oscillator spread (0=none)\n";
   ss << COOL_COLOR_GREEN << "  Global:\n";
-  ss << ANSI_COLOR_WHITE << "  set sb:voice 0                " << COOL_COLOR_ORANGE << "- 0=poly 1=mono\n";
+  ss << ANSI_COLOR_WHITE << "  set sb:mono 1                 " << COOL_COLOR_ORANGE << "- Mono (1) or poly (0)\n";
   ss << ANSI_COLOR_WHITE << "  set sb:hard_sync 1            " << COOL_COLOR_ORANGE << "- Hard sync osc2/3/4 to osc1\n";
   ss << ANSI_COLOR_WHITE << "  set sb:octave 0               " << COOL_COLOR_ORANGE << "- Master octave shift\n";
   ss << ANSI_COLOR_WHITE << "  set sb:porta 0.01             " << COOL_COLOR_ORANGE << "- Portamento rate\n";
@@ -607,7 +607,7 @@ static std::string help_subsynth() {
   ss << ANSI_COLOR_WHITE << "  set sb:filter 0               " << COOL_COLOR_ORANGE << "- Type: 0=LPF 1=HPF 2=BPF 3=BSF\n";
   ss << ANSI_COLOR_WHITE << "  set sb:fc 2000                " << COOL_COLOR_ORANGE << "- Cutoff freq (Hz)\n";
   ss << ANSI_COLOR_WHITE << "  set sb:fq 1.0                 " << COOL_COLOR_ORANGE << "- Resonance (1.0-10.0)\n";
-  ss << ANSI_COLOR_WHITE << "  set sb:sat 0                  " << COOL_COLOR_ORANGE << "- Filter saturation\n";
+  ss << ANSI_COLOR_WHITE << "  set sb:sat 0                  " << COOL_COLOR_ORANGE << "- Filter saturation (0-100)\n";
   ss << ANSI_COLOR_WHITE << "  set sb:kt 1                   " << COOL_COLOR_ORANGE << "- Key tracking (1=on)\n";
   ss << COOL_COLOR_GREEN << "  Envelopes:\n";
   ss << ANSI_COLOR_WHITE << "  set sb:eg1_attack 10          " << COOL_COLOR_ORANGE << "- EG1 attack  (ms) — usually routed to amp\n";
@@ -635,27 +635,29 @@ static std::string help_fx() {
   std::stringstream ss;
   ss << COOL_COLOR_GREEN << "\nEFFECTS — add_fx(gen, \"name\")  then  set gen:fx0:param val\n"
      << ANSI_COLOR_WHITE << "------------------------------------------------------------------------\n\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:active 0         " << COOL_COLOR_ORANGE << "- Turn an effect off (1 = on)\n";
+  ss << ANSI_COLOR_WHITE << "  jsEQ soundgen viz tab      " << COOL_COLOR_ORANGE << "- every effect's on/off and params, live\n\n";
 
-  ss << COOL_COLOR_GREEN << "  distort — soft-clip distortion\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:threshold 0.5    " << COOL_COLOR_ORANGE << "- Clip threshold (0.0-1.0)\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:drive 2.0        " << COOL_COLOR_ORANGE << "- Pre-gain drive\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:mode 0           " << COOL_COLOR_ORANGE << "- 0=soft-clip 1=hard-clip 2=fold\n\n";
+  ss << COOL_COLOR_GREEN << "  distort — clipping / saturation\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:threshold 0.5    " << COOL_COLOR_ORANGE << "- Clip threshold (0.01-1.0)\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:drive 2.0        " << COOL_COLOR_ORANGE << "- Pre-gain drive (1-10)\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:mode 0           " << COOL_COLOR_ORANGE << "- 0=hard clip 1=soft clip 2=tube 3=foldback\n\n";
 
   ss << COOL_COLOR_GREEN << "  lofi — bit crusher / sample-rate reducer\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:bitdepth 8          " << COOL_COLOR_ORANGE << "- Bit depth (1-16)\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:sample_hold_freq 8000 " << COOL_COLOR_ORANGE << "- Sample-and-hold rate (Hz)\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:destruct 0.5        " << COOL_COLOR_ORANGE << "- Destruction amount\n\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:sample_hold_freq 0.5 " << COOL_COLOR_ORANGE << "- Sample-and-hold rate (0.0-1.0)\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:destruct 0.5        " << COOL_COLOR_ORANGE << "- Destruction amount (0.0-1.0)\n\n";
 
   ss << COOL_COLOR_GREEN << "  reverb — Schroeder reverb\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:predelayms 20    " << COOL_COLOR_ORANGE << "- Pre-delay (ms)\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:reverbtime 1.5   " << COOL_COLOR_ORANGE << "- Decay time (s)\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:wetmx 0.5        " << COOL_COLOR_ORANGE << "- Wet mix (0.0-1.0)\n\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:reverbtime 1500  " << COOL_COLOR_ORANGE << "- Decay time (ms, 0-5000)\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:wetmx 50         " << COOL_COLOR_ORANGE << "- Wet mix (0-100 %)\n\n";
 
   ss << COOL_COLOR_GREEN << "  diffuser — all-pass diffusion reverb\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:wet 0.5          " << COOL_COLOR_ORANGE << "- Wet mix\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:wet_gain 0.8     " << COOL_COLOR_ORANGE << "- Wet gain\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:sz 0.9           " << COOL_COLOR_ORANGE << "- Room size (0.0-1.0)\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:fb 0.6           " << COOL_COLOR_ORANGE << "- Feedback (0.0-1.0)\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:fb 0.6           " << COOL_COLOR_ORANGE << "- Feedback (0.0-0.9)\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:uni 0            " << COOL_COLOR_ORANGE << "- 0=stereo 1=mono\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:dif1 0.5         " << COOL_COLOR_ORANGE << "- Diffusion stage 1-4 (dif1-dif4)\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:inert1 0.5       " << COOL_COLOR_ORANGE << "- Inertia 1-4 (inert1-inert4)\n";
@@ -663,19 +665,20 @@ static std::string help_fx() {
 
   ss << COOL_COLOR_GREEN << "  delay — stereo tape delay\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:ms 375           " << COOL_COLOR_ORANGE << "- Delay time (ms)\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:fb 0.4           " << COOL_COLOR_ORANGE << "- Feedback (0.0-1.0)\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:fb 40            " << COOL_COLOR_ORANGE << "- Feedback % (-100 to 100)\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:rat 0.5          " << COOL_COLOR_ORANGE << "- L/R ratio for stereo spread\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:mx 0.5           " << COOL_COLOR_ORANGE << "- Wet mix\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:sync 1           " << COOL_COLOR_ORANGE << "- Sync to tempo (1=on)\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:sync_len 0.5     " << COOL_COLOR_ORANGE << "- Sync note value (0.5=8th, 0.25=16th)\n\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:sync_len 2       " << COOL_COLOR_ORANGE << "- Sync note: 0=off 1=1/4 2=1/8 3=1/16\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:mode 0           " << COOL_COLOR_ORANGE << "- 0=normal 1=tap1 2=tap2 3=pingpong\n\n";
 
   ss << COOL_COLOR_GREEN << "  moddelay — chorus/flanger/phaser\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:type 0           " << COOL_COLOR_ORANGE << "- 0=chorus 1=flanger 2=phaser\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:type 0           " << COOL_COLOR_ORANGE << "- 0=flanger 1=chorus 2=vibrato\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:rate 0.5         " << COOL_COLOR_ORANGE << "- LFO rate (Hz)\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:depth 0.5        " << COOL_COLOR_ORANGE << "- Modulation depth\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:depth 50         " << COOL_COLOR_ORANGE << "- Modulation depth (0-100 %)\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:fb 0.3           " << COOL_COLOR_ORANGE << "- Feedback\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:mix 0.5          " << COOL_COLOR_ORANGE << "- Wet mix\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:offset 0.0       " << COOL_COLOR_ORANGE << "- L/R phase offset\n\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:mix 50           " << COOL_COLOR_ORANGE << "- Wet mix (0-100 %)\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:offset 0.0       " << COOL_COLOR_ORANGE << "- Chorus delay offset (0-30 ms)\n\n";
 
   ss << COOL_COLOR_GREEN << "  transverb — pitch-shifting delay (two heads)\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:speed1 1.0       " << COOL_COLOR_ORANGE << "- Head 1 read speed (1=unity, 0.5=octave down)\n";
@@ -686,7 +689,7 @@ static std::string help_fx() {
   ss << ANSI_COLOR_WHITE << "  set g:fx0:fb1 0.2          " << COOL_COLOR_ORANGE << "- Head 1 feedback\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:fb2 0.2          " << COOL_COLOR_ORANGE << "- Head 2 feedback\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:dist1 0.0        " << COOL_COLOR_ORANGE << "- Head 1 distortion\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:buffer_size 4096 " << COOL_COLOR_ORANGE << "- Buffer size (samples)\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:buffer_size 0.5  " << COOL_COLOR_ORANGE << "- Buffer size (0.0-1.0)\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:freeze 1         " << COOL_COLOR_ORANGE << "- Freeze buffer\n\n";
 
   ss << COOL_COLOR_GREEN << "  resonator (or comb) — comb filter tuned to a note; input rings at that pitch\n";
@@ -712,9 +715,9 @@ static std::string help_fx() {
 
   ss << COOL_COLOR_GREEN << "  sculptor — waveform sculptor (spectral reshaping)\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:wsize 2048       " << COOL_COLOR_ORANGE << "- Window size (samples, power of 2)\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:landmarks 8      " << COOL_COLOR_ORANGE << "- Number of spectral landmarks\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:landmarks 0      " << COOL_COLOR_ORANGE << "- 0=extremes+crossings 1=span 2=slope 3=frequency 4=random\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:lparam 0.5       " << COOL_COLOR_ORANGE << "- Landmark parameter\n";
-  ss << ANSI_COLOR_WHITE << "  set g:fx0:interp 0         " << COOL_COLOR_ORANGE << "- Interpolation type\n";
+  ss << ANSI_COLOR_WHITE << "  set g:fx0:interp 0         " << COOL_COLOR_ORANGE << "- 0=polygon 1=wrongygon 2=sing 3=reversi 4=smoothie 5=pulse\n";
   ss << ANSI_COLOR_WHITE << "  set g:fx0:wet 0.8          " << COOL_COLOR_ORANGE << "- Wet mix\n\n";
 
   ss << COOL_COLOR_GREEN << "  gran — live granular processor\n";

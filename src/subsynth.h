@@ -13,6 +13,8 @@
 
 #include <array>
 
+#include "ui_schema.h"
+
 static const char MOOG_PRESET_FILENAME_JSON[] = "settings/moog_presets.json";
 
 namespace SBAudio {
@@ -191,6 +193,8 @@ class SubSynth : public SoundGenerator {
   void PitchBend(midi_event ev) override;
   void Randomize() override;
   void SetParam(std::string name, double val) override;
+  static ::SBAudio::UiTable<SubSynth> UiParams();
+  void CaptureUi(UiState& out, bool include_waveform) override;
   void Save(std::string preset_name) override;
   void LoadPreset(std::string preset_name,
                   std::map<std::string, double> preset) override;
@@ -220,7 +224,7 @@ class SubSynth : public SoundGenerator {
 
   void ResetVoices();
 
-  bool CheckIfPresetExists(char *preset_to_find);
+  bool CheckIfPresetExists(char* preset_to_find);
 
   void SetArpeggiate(bool b);
   void SetArpeggiateLatch(bool b);

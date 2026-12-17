@@ -398,3 +398,49 @@ std::string WavSynth::Info() {
 }
 
 }  // namespace SBAudio
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this generator (see ui_schema.h).
+namespace SBAudio {
+UiTable<WavSynth> WavSynth::UiParams() {
+#define P(...) SB_UI_PARAM(WavSynth, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(WavSynth, __VA_ARGS__)
+  static constexpr UiDef<WavSynth> kTable[] = {
+      P("mode", "global", "mode", kChoice, 0, 1, "wavetable|sample",
+        s.mode_ == WavSynth::Mode::SAMPLE ? 1 : 0),
+      P("root", "global", "root note", kInt, 0, 127, nullptr, s.root_note_),
+      P("loop", "global", "loop", kToggle, 0, 1, nullptr, s.loop_),
+      P("attack", "amp env", "attack", kLog, 1, 5000, nullptr, s.attack_ms_),
+      P("decay", "amp env", "decay", kLog, 1, 5000, nullptr, s.decay_ms_),
+      P("sustain", "amp env", "sustain", kSlider, 0, 1, nullptr,
+        s.sustain_lvl_),
+      P("release", "amp env", "release", kLog, 1, 5000, nullptr, s.release_ms_),
+      P("cutoff", "filter", "cutoff Hz", kLog, 80, 18000, nullptr,
+        s.filter_cutoff_),
+      P("q", "filter", "resonance", kSlider, 1, 10, nullptr, s.filter_q_),
+      P("morph", "wavetable", "morph", kSlider, 0, 1, nullptr, s.morph_),
+      P("pd", "wavetable", "phase dist", kSlider, 0, 1, nullptr, s.pd_amt_),
+      P("pd_type", "wavetable", "pd type", kChoice, 0, 1,
+        "sine warp|power curve", s.pd_type_),
+      P("scatter", "wavetable", "scatter", kSlider, 0, 1, nullptr, s.scatter_),
+      P("skip", "wavetable", "skip", kSlider, 0, 1, nullptr, s.skip_),
+      P("menv_amt", "morph env", "amount", kSlider, 0, 1, nullptr,
+        s.morph_env_amt_),
+      P("menv_a", "morph env", "attack", kLog, 1, 5000, nullptr,
+        s.morph_attack_ms_),
+      P("menv_d", "morph env", "decay", kLog, 1, 5000, nullptr,
+        s.morph_decay_ms_),
+      P("menv_s", "morph env", "sustain", kSlider, 0, 1, nullptr,
+        s.morph_sustain_lvl_),
+      P("menv_r", "morph env", "release", kLog, 1, 5000, nullptr,
+        s.morph_release_ms_)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void WavSynth::CaptureUi(UiState &out, bool /*include_waveform*/) {
+  SoundGenerator::CaptureUi(out, false);  // volume, pan
+  CaptureUiParams(*this, UiParams(), out);
+}
+}  // namespace SBAudio

@@ -527,3 +527,45 @@ void Diffuser::SetParam(std::string name, double val) {
 }
 
 void Diffuser::EventNotify(broadcast_event event, mixer_timing_info tinfo) {}
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<Diffuser> Diffuser::UiParams() {
+#define P(...) SB_UI_PARAM(Diffuser, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(Diffuser, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<Diffuser> kTable[] = {
+      P("wet", "main", "wet", kSlider, 0, 1, nullptr,
+        s.smooth_wet_.GetTarget()),
+      P("wet_gain", "main", "wet gain", kSlider, 0, 2, nullptr,
+        s.smooth_wet_gain_.GetTarget()),
+      P("sz", "main", "size", kSlider, 0, 1, nullptr,
+        s.smooth_size_.GetTarget()),
+      P("fb", "main", "feedback", kSlider, 0, 0.9, nullptr,
+        s.smooth_feedback_.GetTarget()),
+      P("uni", "main", "unison", kSlider, 0, 1, nullptr,
+        s.smooth_unison_.GetTarget()),
+      P("dif1", "stages", "diffuse 1", kSlider, 0, 1, nullptr,
+        s.smooth_diffuse_[0].GetTarget()),
+      P("dif2", "stages", "diffuse 2", kSlider, 0, 1, nullptr,
+        s.smooth_diffuse_[1].GetTarget()),
+      P("dif3", "stages", "diffuse 3", kSlider, 0, 1, nullptr,
+        s.smooth_diffuse_[2].GetTarget()),
+      P("dif4", "stages", "diffuse 4", kSlider, 0, 1, nullptr,
+        s.smooth_diffuse_[3].GetTarget()),
+      P("inert1", "stages", "inertia 1", kSlider, 0, 1, nullptr,
+        s.inertia_processors_[0].GetTarget()),
+      P("inert2", "stages", "inertia 2", kSlider, 0, 1, nullptr,
+        s.inertia_processors_[1].GetTarget()),
+      P("inert3", "stages", "inertia 3", kSlider, 0, 1, nullptr,
+        s.inertia_processors_[2].GetTarget()),
+      P("inert4", "stages", "inertia 4", kSlider, 0, 1, nullptr,
+        s.inertia_processors_[3].GetTarget()),
+      T("reset", "main", "reset")};
+#undef P
+#undef T
+  return kTable;
+}
+
+void Diffuser::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

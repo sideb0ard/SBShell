@@ -7,6 +7,11 @@
 // allocations made on its own thread while it plays the audio thread's part.
 #include "ui_state.h"
 
+#include <fx/basicfilterpass.h>
+#include <fx/diffuser.h>
+#include <fx/granulate.h>
+#include <fx/reverb.h>
+#include <fx/stereodelay.h>
 #include <gtest/gtest.h>
 
 #include <atomic>
@@ -22,9 +27,15 @@
 
 #include "audio_action_queue.h"
 #include "defjams.h"
+#include "drum_synth.h"
+#include "fmsynth.h"
 #include "grain_cloud.h"
+#include "granular_looper.h"
+#include "imagesounder.h"
 #include "mixer.h"
+#include "subsynth.h"
 #include "tsqueue.hpp"
+#include "wavsynth.h"
 #include "websocket/ui_state_sender.h"
 
 extern std::unique_ptr<Mixer> global_mixr;
@@ -177,6 +188,50 @@ TEST(UiStateTest, CloudCaptureDoesNotAllocate) {
   EXPECT_FALSE(st->bufs[1].has_detected);
 }
 
+// Every generator's panel state, effects included, is captured on the audio
+// thread too.
+template <class Gen>
+int AllocsToCapture(Gen& gen) {
+  auto st = std::make_unique<UiState>();
+  st->Reset(UiState::Kind::kState);
+  AllocCounter count;
+  gen.CaptureUi(*st, /*include_waveform=*/true);
+  gen.CaptureFxUi(*st);
+  return count.count();
+}
+
+TEST(UiStateTest, EveryGeneratorCaptureDoesNotAllocate) {
+  global_mixr = std::make_unique<Mixer>();  // tempo-synced delays read it
+  auto with_fx = [](SBAudio::SoundGenerator& g) {
+    g.AddFx(std::make_shared<StereoDelay>());
+    g.AddFx(std::make_shared<Reverb>());
+    g.AddFx(std::make_shared<FilterPass>());
+    g.AddFx(std::make_shared<Diffuser>());
+    g.AddFx(std::make_shared<Granulate>());
+  };
+  SBAudio::FMSynth fm;
+  with_fx(fm);
+  SBAudio::SubSynth sub;
+  with_fx(sub);
+  SBAudio::DrumSynth drums;
+  with_fx(drums);
+  SBAudio::GranularLooper looper;
+  looper.AddBuffer(MakeBuffer(110, SAMPLE_RATE, false));
+  looper.AddBuffer(MakeBuffer(220, SAMPLE_RATE, false));
+  with_fx(looper);
+  SBAudio::WavSynth wav;
+  with_fx(wav);
+  SBAudio::ImageSounder img("no/such/image.png");
+
+  EXPECT_EQ(AllocsToCapture(fm), 0);
+  EXPECT_EQ(AllocsToCapture(sub), 0);
+  EXPECT_EQ(AllocsToCapture(drums), 0);
+  EXPECT_EQ(AllocsToCapture(looper), 0);
+  EXPECT_EQ(AllocsToCapture(wav), 0);
+  EXPECT_EQ(AllocsToCapture(img), 0);
+  global_mixr.reset();
+}
+
 TEST(UiStateTest, SenderHandoffDoesNotAllocate) {
   UiStateSender sender;
   int allocs;
@@ -306,7 +361,7 @@ TEST(UiStateTest, OtherGeneratorsSendVolumeAndPan) {
   st->Reset(UiState::Kind::kState);
   plain.CaptureUi(*st, true);
   EXPECT_EQ(json::parse(SBAudio::UiStateBodyJson(*st)),
-            json::parse(R"({"params":{"volume":0.7,"pan":0.0}})"));
+            json::parse(R"({"params":{"volume":0.7,"pan":0.0},"fx":[]})"));
 }
 
 TEST(UiStateTest, LongFileNamesAndFullArraysAreCutNotOverrun) {
@@ -317,8 +372,13 @@ TEST(UiStateTest, LongFileNamesAndFullArraysAreCutNotOverrun) {
   EXPECT_EQ(std::string(b->file).size(), (size_t)UiState::kFileLen - 1);
   for (int i = 0; i < 1000; i++) st->AddGrain(0, 0, 0, 0, 1);
   EXPECT_EQ(st->num_grains, UiState::kMaxGrains);
-  EXPECT_NE(st->AddBuf(), nullptr);
+  for (int i = 1; i < UiState::kMaxBufs; i++) EXPECT_NE(st->AddBuf(), nullptr);
   EXPECT_EQ(st->AddBuf(), nullptr);  // only kMaxBufs
+  for (int i = 0; i < UiState::kMaxFx; i++)
+    ASSERT_NE(st->AddFx(i, "delay", true), nullptr);
+  EXPECT_EQ(st->AddFx(99, "delay", true), nullptr);
+  for (int i = 0; i < 100; i++) st->fx[0].AddParam("x", i);
+  EXPECT_EQ(st->fx[0].num_params, UiState::kMaxFxParams);
 }
 
 }  // namespace

@@ -1598,6 +1598,7 @@ void Mixer::HandleWsQuery(const AudioActionItem &action) {
       auto &sg = sound_generators_[action.soundgen_num];
       out->gen_type = SoundGenTypeName(sg->type);
       sg->CaptureUi(*out, action.ws_waveform);
+      sg->CaptureFxUi(*out);
     }
   } else {
     ui_sender_->Release(out);

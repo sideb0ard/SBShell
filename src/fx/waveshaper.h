@@ -4,12 +4,19 @@
 #include <fx/fx.h>
 #include <stdbool.h>
 
+#include "ui_schema.h"
+
 class WaveShaper : public Fx {
  public:
   WaveShaper();
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "waveshape";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<WaveShaper> UiParams();
 
  private:
   void Init();

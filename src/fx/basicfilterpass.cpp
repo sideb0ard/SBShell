@@ -186,3 +186,44 @@ void FilterPass::SetLfoAmp(int lfo_num, double val) {
       std::cout << "Only got two LFO's mate - what do you think i am?\n";
   }
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<FilterPass> FilterPass::UiParams() {
+#define P(...) SB_UI_PARAM(FilterPass, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(FilterPass, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<FilterPass> kTable[] = {
+      P("type", "main", "type", kChoice, 0, 8, SBAudio::kUiFilterTypes,
+        s.filter_left_->filter_type_),
+      P("freq", "main", "cutoff Hz", kLog, 80, 18000, nullptr,
+        s.filter_left_->fc_control_),
+      P("q", "main", "resonance", kSlider, 1, 10, nullptr,
+        s.filter_left_->q_control_),
+      P("nlp", "main", "drive (nlp)", kToggle, 0, 1, nullptr,
+        s.filter_left_->nlp_),
+      P("sat", "main", "saturation", kSlider, 0, 10, nullptr,
+        s.filter_left_->saturation_),
+      P("lfo1_active", "lfo1 → cutoff", "on", kToggle, 0, 1, nullptr,
+        s.m_lfo1_active_),
+      P("lfo1_type", "lfo1 → cutoff", "wave", kChoice, 0, 7,
+        SBAudio::kUiLfoWaves, s.m_lfo1_.m_waveform),
+      P("lfo1_rate", "lfo1 → cutoff", "rate Hz", kLog, 0.02, 20, nullptr,
+        s.m_lfo1_.m_osc_fo),
+      P("lfo1_amp", "lfo1 → cutoff", "depth", kSlider, 0, 1, nullptr,
+        s.m_lfo1_.m_amplitude),
+      P("lfo2_active", "lfo2 → q", "on", kToggle, 0, 1, nullptr,
+        s.m_lfo2_active_),
+      P("lfo2_type", "lfo2 → q", "wave", kChoice, 0, 7, SBAudio::kUiLfoWaves,
+        s.m_lfo2_.m_waveform),
+      P("lfo2_rate", "lfo2 → q", "rate Hz", kLog, 0.02, 20, nullptr,
+        s.m_lfo2_.m_osc_fo),
+      P("lfo2_amp", "lfo2 → q", "depth", kSlider, 0, 1, nullptr,
+        s.m_lfo2_.m_amplitude)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void FilterPass::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

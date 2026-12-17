@@ -158,7 +158,7 @@ TEST(WsControlTest, RejectsBadMessages) {
                    R"({"type":"set","id":1,"param":"pos","value":"x"})")
                    .error.empty());
   EXPECT_FALSE(
-      ws_control::ParseClientMessage(R"({"type":"note","id":1,"note":0})")
+      ws_control::ParseClientMessage(R"({"type":"note","id":1,"note":128})")
           .error.empty());
   EXPECT_FALSE(ws_control::ParseClientMessage(R"({"type":"bogus","id":1})")
                    .error.empty());

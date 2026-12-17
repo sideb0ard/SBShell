@@ -406,6 +406,7 @@ if(BUILD_TESTS)
   add_sbsh_test(pitch_detect_test tests/pitch_detect_test.cpp)
   add_sbsh_test(ui_state_test tests/ui_state_test.cpp)
   add_sbsh_test(xfader_test tests/xfader_test.cpp)
+  add_sbsh_test(ui_schema_test tests/ui_schema_test.cpp)
 
   # Interpreter tests
   add_sbsh_test(lexer_test tests/lexer_test.cpp)

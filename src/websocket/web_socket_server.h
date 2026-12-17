@@ -40,6 +40,8 @@ class WebsocketServer {
   // Send a UTF-8 text WebSocket frame (e.g. a JSON message) to all clients.
   // Text frames let clients tell these apart from the binary audio stream.
   void sendText(const std::string& text);
+  // The same, to one client only (no-op if it has gone).
+  void sendTextTo(int client_fd, const std::string& text);
 
   size_t numConnections();
 

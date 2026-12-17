@@ -18,6 +18,7 @@ void UiState::Reset(Kind k) {
   num_notes = 0;
   num_grains = 0;
   active = false;
+  num_fx = 0;
   num_extras = 0;
 }
 
@@ -60,6 +61,16 @@ void UiState::AddNote(int midi, bool releasing) {
   if (num_notes < kMaxNotes) notes[num_notes++] = {midi, releasing};
 }
 
+UiState::Fx* UiState::AddFx(int slot, const char* type, bool enabled) {
+  if (num_fx >= kMaxFx) return nullptr;
+  Fx& f = fx[num_fx++];
+  f.slot = slot;
+  f.type = type;
+  f.enabled = enabled;
+  f.num_params = 0;
+  return &f;
+}
+
 void UiState::AddGrain(int buf, double pos, double progress, double gain,
                        double pitch_ratio) {
   if (num_grains < kMaxGrains)
@@ -74,6 +85,19 @@ nlohmann::json Body(const UiState& s) {
   for (int i = 0; i < s.num_params; i++)
     params[s.params[i].name] = s.params[i].value;
   json body = {{"params", params}};
+  // [{"slot":0,"type":"delay","enabled":true,"params":{"ms":375,...}},...]
+  json fx = json::array();
+  for (int i = 0; i < s.num_fx; i++) {
+    const UiState::Fx& f = s.fx[i];
+    json fp = json::object();
+    for (int p = 0; p < f.num_params; p++)
+      fp[f.params[p].name] = f.params[p].value;
+    fx.push_back({{"slot", f.slot},
+                  {"type", f.type},
+                  {"enabled", f.enabled},
+                  {"params", std::move(fp)}});
+  }
+  body["fx"] = std::move(fx);
   if (!s.detailed) return body;
 
   json bufs = json::array();

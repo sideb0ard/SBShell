@@ -720,3 +720,34 @@ void WaveformSculptor::SetParam(std::string name, double val) {
     enabled_ = val > 0.5;
   }
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<WaveformSculptor> WaveformSculptor::UiParams() {
+#define P(...) SB_UI_PARAM(WaveformSculptor, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(WaveformSculptor, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<WaveformSculptor> kTable[] = {
+      P("mix", "main", "wet", kSlider, 0, 1, nullptr, s.wet_mix_),
+      P("wsize", "main", "window", kLog, kMinWindowSize, kMaxWindowSize,
+        nullptr, s.window_size_),
+      P("landmarks", "main", "landmarks", kChoice, 0, 4,
+        "extremes+crossings|span|slope|frequency|random",
+        static_cast<int>(s.landmark_style_)),
+      P("lparam", "main", "landmark amt", kSlider, 0, 1, nullptr,
+        s.landmark_param_),
+      P("interp", "main", "redraw", kChoice, 0, 5,
+        "polygon|wrongygon|sing|reversi|smoothie|pulse",
+        static_cast<int>(s.interp_style_)),
+      P("iparam", "main", "redraw amt", kSlider, 0, 1, nullptr,
+        s.interp_param_),
+      P("op", "main", "point op", kChoice, 0, 5,
+        "none|double|half|longpass|slow|fast", static_cast<int>(s.point_op_)),
+      P("oparam", "main", "op amt", kSlider, 0, 1, nullptr, s.op_param_)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void WaveformSculptor::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

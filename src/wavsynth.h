@@ -11,6 +11,7 @@
 
 #include "filebuffer.h"
 #include "filters/filter_moogladder.h"
+#include "ui_schema.h"
 
 namespace SBAudio {
 
@@ -63,6 +64,8 @@ class WavSynth : public SoundGenerator {
   std::string Info() override;
   std::string Status() override;
   void SetParam(std::string name, double val) override;
+  static ::SBAudio::UiTable<WavSynth> UiParams();
+  void CaptureUi(UiState& out, bool include_waveform) override;
   void Start() override;
   void Stop() override;
   void NoteOn(midi_event ev) override;
@@ -117,7 +120,7 @@ class WavSynth : public SoundGenerator {
 
   int FindFreeVoice(int note) const;
   double CalcIncrement(int note) const;
-  void InitVoice(WavSynthVoice &v, int note, int velocity);
+  void InitVoice(WavSynthVoice& v, int note, int velocity);
 };
 
 }  // namespace SBAudio

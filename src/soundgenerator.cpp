@@ -93,6 +93,19 @@ double SoundGenerator::GetPan() {
   return pan;
 }
 
+void SoundGenerator::CaptureFxUi(UiState& out) {
+  std::shared_lock<std::shared_mutex> lock(effects_mutex_, std::try_to_lock);
+  if (!lock.owns_lock()) return;
+  const int n = std::min<int>(effects_num, kMaxNumSoundGenFx);
+  for (int i = 0; i < n; i++) {
+    const auto& f = effects_[i];
+    if (!f) continue;
+    UiState::Fx* out_fx = out.AddFx(i, f->UiType(), f->enabled_);
+    if (!out_fx) break;
+    f->CaptureUi(*out_fx);
+  }
+}
+
 void SoundGenerator::CaptureUi(UiState& out, bool /*include_waveform*/) {
   out.AddParam("volume", volume);
   out.AddParam("pan", pan);

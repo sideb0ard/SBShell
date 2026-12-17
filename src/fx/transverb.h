@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "fx.h"
+#include "ui_schema.h"
 
 class Transverb : public Fx {
  public:
@@ -11,6 +12,11 @@ class Transverb : public Fx {
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "transverb";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<Transverb> UiParams();
 
  private:
   void Init();

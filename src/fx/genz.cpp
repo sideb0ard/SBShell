@@ -49,3 +49,19 @@ void GenZ::EventNotify(broadcast_event event, mixer_timing_info tinfo) {
     std::cout << "SIG:" << signal_ << std::endl;
   }
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<GenZ> GenZ::UiParams() {
+#define P(...) SB_UI_PARAM(GenZ, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(GenZ, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<GenZ> kTable[] = {
+      P("rate", "main", "rate", kSlider, 0, 4, nullptr, s.rate_)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void GenZ::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

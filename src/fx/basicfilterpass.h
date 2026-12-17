@@ -8,6 +8,8 @@
 #include <lfo.h>
 #include <stdbool.h>
 
+#include "ui_schema.h"
+
 enum { LOWPASS, HIGHPASS, ALLPASS, BANDPASS };
 
 class FilterPass : public Fx {
@@ -16,6 +18,11 @@ class FilterPass : public Fx {
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "filter";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<FilterPass> UiParams();
 
  private:
   void SetLfoActive(int lfo_num, bool b);

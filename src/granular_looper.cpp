@@ -396,6 +396,7 @@ void GranularLooper::Reset() {
 }
 
 GranularLooper::GranularLooper() {
+  type = LOOPER_TYPE;
   grain_type_ = SoundGrainType::Signal;
 }
 
@@ -1182,4 +1183,120 @@ void GranularLooper::SetSubParam(int id, std::string name, double val) {
     file_buffers_[id]->SetParam(name, val);
 }
 
+}  // namespace SBAudio
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this generator (see ui_schema.h).
+namespace SBAudio {
+UiTable<GranularLooper> GranularLooper::UiParams() {
+#define P(...) SB_UI_PARAM(GranularLooper, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(GranularLooper, __VA_ARGS__)
+  static constexpr UiDef<GranularLooper> kTable[] = {
+      T("on", "play", "start"),
+      T("off", "play", "stop"),
+      P("mode", "play", "mode", kChoice, 0, 2, "loop|static|smudge",
+        (s.file_buffers_.empty()
+             ? 0
+             : s.file_buffers_[s.primary_buf_idx_]->loop_mode_)),
+      P("speed", "play", "speed", kSlider, -2, 4, nullptr,
+        (s.file_buffers_.empty()
+             ? 0.0
+             : s.file_buffers_[s.primary_buf_idx_]->incr_speed_)),
+      P("pitch", "play", "pitch ratio", kLog, 0.25, 4, nullptr,
+        (s.file_buffers_.empty()
+             ? 1.0
+             : s.file_buffers_[s.primary_buf_idx_]->pitch_ratio_.load())),
+      P("len", "play", "loop bars", kLog, 0.25, 32, nullptr,
+        (s.file_buffers_.empty()
+             ? 1.0
+             : s.file_buffers_[s.primary_buf_idx_]->loop_len_)),
+      P("primary", "play", "primary buf", kInt, 0, 3, nullptr,
+        s.primary_buf_idx_),
+      P("attack", "play", "fade in ms", kLog, 1, 5000, nullptr,
+        s.eg_.m_attack_time_msec),
+      P("release", "play", "fade out ms", kLog, 1, 5000, nullptr,
+        s.eg_.m_release_time_msec),
+      P("poffset", "pattern", "16th offset", kInt, 0, 15, nullptr,
+        (s.file_buffers_.empty()
+             ? 0.0
+             : s.file_buffers_[s.primary_buf_idx_]->poffset_)),
+      P("plooplen", "pattern", "16ths looped", kInt, 1, 16, nullptr,
+        (s.file_buffers_.empty()
+             ? 16.0
+             : s.file_buffers_[s.primary_buf_idx_]->plooplen_)),
+      P("pinc", "pattern", "16th step", kInt, -8, 8, nullptr,
+        (s.file_buffers_.empty() ? 1
+                                 : s.file_buffers_[s.primary_buf_idx_]->pinc_)),
+      P("grains_per_sec", "grains", "grains/sec", kInt, 1, 100, nullptr,
+        s.engine_.grains_per_sec()),
+      P("grain_overlap", "grains", "overlap", kSlider, 0, 0.9, nullptr,
+        s.engine_.grain_overlap()),
+      P("grain_env", "grains", "envelope", kChoice, 0, 1, "tukey|hann",
+        s.engine_.envelope_shape()),
+      P("grain_spray_ms", "grains", "spray ms", kSlider, 0, 500, nullptr,
+        s.engine_.granular_spray_frames() * 1000.0 / SAMPLE_RATE),
+      P("quasi_grain_fudge", "grains", "fudge", kSlider, 0, 500, nullptr,
+        s.engine_.quasi_grain_fudge()),
+      P("shhh", "grains", "shhh", kChoice, 0, 2, "off|quietest|loudest",
+        s.shhh_mode_),
+      P("shhh_window_ms", "grains", "shhh window ms", kSlider, 0, 500, nullptr,
+        s.shhh_window_frames_ * 1000.0 / SAMPLE_RATE),
+      P("xfpos", "buffer xfader", "position", kSlider, -1, 1, nullptr,
+        s.xfader_target_),
+      P("xfspeed", "buffer xfader", "speed", kLog, 0.0001, 0.1, nullptr,
+        s.xfader_ramp_rate_),
+      T("xfclear", "buffer xfader", "clear"),
+      T("scramble", "actions", "scramble"),
+      T("stutter", "actions", "stutter"),
+      T("reverse", "actions", "reverse"),
+      T("speedulate", "actions", "speedulate"),
+      T("gate", "actions", "gate"),
+      T("slowdown", "actions", "slowdown"),
+      T("repeat", "actions", "repeat"),
+      T("strobe", "actions", "strobe"),
+      T("pitch_ramp", "actions", "pitch ramp"),
+      T("octave_jump", "actions", "octave jump"),
+      T("pitch_staircase", "actions", "staircase")};
+#undef P
+#undef T
+  return kTable;
+}
+
+void GranularLooper::CaptureUi(UiState& out, bool include_waveform) {
+  SoundGenerator::CaptureUi(out, false);  // volume, pan
+  CaptureUiParams(*this, UiParams(), out);
+  // Each buffer: waveform, where it's playing, and its own params
+  // (set x:buf[N]:param).
+  out.detailed = true;
+  out.active = active;
+  for (int i = 0; i < (int)file_buffers_.size(); i++) {
+    const auto& fb = file_buffers_[i];
+    UiState::Buf* b = out.AddBuf();
+    if (!b) break;
+    UiState::SetBufFile(*b, fb->filename_);
+    const double size = (double)fb->GetAudioBuffer()->size();
+    UiState::AddBufParam(*b, "playhead",
+                         size > 0 ? fb->audio_buffer_read_idx_ / size : 0.0);
+    UiState::AddBufParam(*b, "seconds", size / fb->num_channels_ / SAMPLE_RATE);
+    UiState::AddBufParam(*b, "speed", fb->incr_speed_);
+    UiState::AddBufParam(*b, "pitch", fb->pitch_ratio_.load());
+    UiState::AddBufParam(*b, "len", fb->loop_len_);
+    UiState::AddBufParam(*b, "gain", fb->gain_);
+    UiState::AddBufParam(*b, "distortion", fb->distortion_);
+    UiState::AddBufParam(*b, "primary", i == primary_buf_idx_ ? 1 : 0);
+    double side = 0;
+    for (int l : xf_left_)
+      if (l == i) side = -1;
+    for (int r : xf_right_)
+      if (r == i) side = 1;
+    UiState::AddBufParam(*b, "xf_side", side);
+    if (include_waveform) {
+      const int n = std::min((int)fb->overview_.size(), UiState::kMaxWaveform);
+      std::copy(fb->overview_.begin(), fb->overview_.begin() + n,
+                b->waveform.begin());
+      b->waveform_len = n;
+    }
+  }
+  out.AddExtra("xfader", xfader_pos_);
+}
 }  // namespace SBAudio

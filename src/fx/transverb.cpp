@@ -259,3 +259,30 @@ float Transverb::InterpolateHermite(const std::vector<float>& data,
 
   return (((a * fract) + b) * fract + c) * fract + data[pos];
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<Transverb> Transverb::UiParams() {
+#define P(...) SB_UI_PARAM(Transverb, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(Transverb, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<Transverb> kTable[] = {
+      P("dry", "main", "dry", kSlider, 0, 1, nullptr, s.drymix_),
+      P("buffer_size", "main", "buffer size", kSlider, 0, 1, nullptr,
+        s.bsize_param_),
+      P("freeze", "main", "freeze", kToggle, 0, 1, nullptr, s.freeze_),
+      P("speed1", "head 1", "speed", kLog, 0.25, 4, nullptr, s.speed1_),
+      P("mix1", "head 1", "mix", kSlider, 0, 1, nullptr, s.mix1_),
+      P("fb1", "head 1", "feedback", kSlider, 0, 1, nullptr, s.feed1_),
+      P("dist1", "head 1", "stereo spread", kSlider, 0, 1, nullptr, s.dist1_),
+      P("speed2", "head 2", "speed", kLog, 0.25, 4, nullptr, s.speed2_),
+      P("mix2", "head 2", "mix", kSlider, 0, 1, nullptr, s.mix2_),
+      P("fb2", "head 2", "feedback", kSlider, 0, 1, nullptr, s.feed2_),
+      P("dist2", "head 2", "stereo spread", kSlider, 0, 1, nullptr, s.dist2_)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void Transverb::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

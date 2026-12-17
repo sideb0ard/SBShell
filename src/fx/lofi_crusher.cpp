@@ -117,3 +117,22 @@ float LoFiCrusher::DestructQuantize(float sample, float destruct) {
 
   return clamp(-1.0f, 1.0f, quantized);
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<LoFiCrusher> LoFiCrusher::UiParams() {
+#define P(...) SB_UI_PARAM(LoFiCrusher, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(LoFiCrusher, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<LoFiCrusher> kTable[] = {
+      P("bitdepth", "main", "bits", kInt, 1, 16, nullptr, s.bitdepth_),
+      P("sample_hold_freq", "main", "sample rate", kSlider, 0, 1, nullptr,
+        s.sample_hold_freq_),
+      P("destruct", "main", "destruct", kSlider, 0, 1, nullptr, s.destruct_)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void LoFiCrusher::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

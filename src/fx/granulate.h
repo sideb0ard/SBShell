@@ -4,6 +4,7 @@
 
 #include "fx/fx.h"
 #include "granular_engine.h"
+#include "ui_schema.h"
 
 class Granulate : public Fx {
  public:
@@ -12,6 +13,11 @@ class Granulate : public Fx {
   std::string Status() override;
   StereoVal Process(StereoVal input) override;
   void SetParam(std::string name, double val) override;
+  const char* UiType() const override {
+    return "granulate";
+  }
+  void CaptureUi(SBAudio::UiState::Fx& out) const override;
+  static SBAudio::UiTable<Granulate> UiParams();
   void EventNotify(broadcast_event event, mixer_timing_info tinfo) override;
 
  private:

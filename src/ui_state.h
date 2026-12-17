@@ -20,8 +20,8 @@ struct UiParam {
 };
 
 struct UiState {
-  static constexpr int kMaxParams = 40;
-  static constexpr int kMaxBufs = 2;
+  static constexpr int kMaxParams = 256;  // drumsynth has ~190
+  static constexpr int kMaxBufs = 4;
   static constexpr int kMaxBufParams = 12;
   static constexpr int kMaxWaveform = 800;  // FileBuffer::kOverviewPoints
   static constexpr int kMaxNotes = 32;
@@ -29,6 +29,8 @@ struct UiState {
   static constexpr int kMaxExtras = 8;
   static constexpr int kMaxGens = 150;  // MAX_NUM_SOUND_GENERATORS
   static constexpr int kFileLen = 128;
+  static constexpr int kMaxFx = 20;  // kMaxNumSoundGenFx
+  static constexpr int kMaxFxParams = 24;
 
   enum class Kind { kList, kState };
   Kind kind{Kind::kState};
@@ -86,6 +88,22 @@ struct UiState {
   int num_grains{0};
 
   bool active{false};
+
+  // The generator's effects, in slot order (fx0, fx1, ...). Sent for every
+  // generator, detailed or not.
+  struct Fx {
+    int slot;
+    const char* type;  // string literal, the add_fx name: "delay", ...
+    bool enabled;
+    std::array<UiParam, kMaxFxParams> params;
+    int num_params;
+    void AddParam(const char* name, double value) {
+      if (num_params < kMaxFxParams) params[num_params++] = {name, value};
+    }
+  };
+  std::array<Fx, kMaxFx> fx{};
+  int num_fx{0};
+
   std::array<UiParam, kMaxExtras> extras{};  // other top-level numbers
   int num_extras{0};
 
@@ -101,6 +119,8 @@ struct UiState {
   // Copies the part of `path` after its last '/', truncating to fit.
   static void SetBufFile(Buf& b, const std::string& path);
   void AddNote(int midi, bool releasing);
+  // Null when full. The returned Fx has no params yet.
+  Fx* AddFx(int slot, const char* type, bool enabled);
   void AddGrain(int buf, double pos, double progress, double gain,
                 double pitch_ratio);
 };

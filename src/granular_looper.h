@@ -10,6 +10,7 @@
 #include "granular_engine.h"
 #include "soundgenerator.h"
 #include "stepper.h"
+#include "ui_schema.h"
 
 namespace SBAudio {
 
@@ -28,6 +29,8 @@ class GranularLooper : public SoundGenerator {
   void NoteOff(midi_event ev) override;
   void AllNotesOff() override;
   void SetParam(std::string name, double val) override;
+  static ::SBAudio::UiTable<GranularLooper> UiParams();
+  void CaptureUi(UiState& out, bool include_waveform) override;
 
   void AddBuffer(std::unique_ptr<FileBuffer> fb) override;
   void SetSubParam(int id, std::string name, double val) override;

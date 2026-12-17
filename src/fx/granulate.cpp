@@ -69,3 +69,29 @@ void Granulate::SetParam(std::string name, double val) {
     engine_.SetFudge((int)val);
   }
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<Granulate> Granulate::UiParams() {
+#define P(...) SB_UI_PARAM(Granulate, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(Granulate, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<Granulate> kTable[] = {
+      P("wet", "main", "wet", kSlider, 0, 1, nullptr, s.wet_),
+      P("grains_per_sec", "main", "grains/sec", kInt, 1, 100, nullptr,
+        s.engine_.grains_per_sec()),
+      P("grain_overlap", "main", "overlap", kSlider, 0, 0.9, nullptr,
+        s.engine_.grain_overlap()),
+      P("grain_env", "main", "envelope", kChoice, 0, 1, "tukey|hann",
+        s.engine_.envelope_shape()),
+      P("grain_spray_ms", "main", "spray ms", kSlider, 0, 500, nullptr,
+        s.engine_.granular_spray_frames() * 1000.0 / SAMPLE_RATE),
+      P("quasi_grain_fudge", "main", "fudge", kSlider, 0, 500, nullptr,
+        s.engine_.quasi_grain_fudge())};
+#undef P
+#undef T
+  return kTable;
+}
+
+void Granulate::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}

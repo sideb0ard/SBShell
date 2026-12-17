@@ -2633,7 +2633,15 @@ Click **+ new soundgen viz** in jsEQ to open a tab, then pick one of Sbsh's runn
   - a view of each sample, with its waveform, playhead (click or drag to move it), the LFO's range and every live grain (height = pitch, blue = reversed)
   - XY pads for grain length × rate (with a **sync** switch for tempo divisions), LFO depth × rate, pitch × spray and the note envelope
   - controls for the rest of its params, and a keyboard to play it
-- **Other generators** get volume, pan, a keyboard, and a box to set any param by name.
+- **Every other generator** gets a panel with a control for each of its params, grouped into cards (envelopes are drawn as you change them), plus:
+  - **`fmsynth()`:** a diagram of the current algorithm, showing which operators modulate which, with carriers lit by their output level and op4's feedback loop. Click one of the 8 small diagrams to switch algorithm. Each operator's card says whether it's a carrier or a modulator.
+  - **`drumsynth()`:** a pad per voice (kick, snare, clap, hats, fm 1–3, lazer) to trigger it, and a tab per voice for its controls. Hitting a pad opens that voice's tab.
+  - **`loop()`:** each buffer's waveform and playhead (click to move it), the one-shot actions (scramble, stutter, reverse, ...) as buttons, and the buffer xfader.
+  - **`sample()`:** the waveform with its playhead and a **play** pad.
+  - **`subsynth()`, `wavsynth()`, `fmsynth()`:** a keyboard.
+- **Effects:** every panel, `cloud()` included, ends with the generator's effects (`fx0`, `fx1`, ...): an on/off switch and a control for each param. Effects added or cleared with `add_fx`/`clear_fx` appear and disappear as you go.
+
+Sbsh describes each generator's and effect's params (name, range, kind) in a schema it sends to jsEQ, so a param added in Sbsh gets a control without changing jsEQ.
 
 Changes go through the same path as `set` in Sbsh, and the panel follows changes made in Sbsh too. Open as many tabs as you like. jsEQ connects to port 8080; open `index.html?ws=PORT` to use another port.
 
@@ -2643,8 +2651,13 @@ Clients speak JSON over the websocket (see `src/websocket/ws_control.h`):
 {"type":"list"}
 {"type":"state","id":3}
 {"type":"set","id":3,"param":"pos","value":30,"buf":1}
+{"type":"set","id":3,"param":"mx","value":0.5,"fx":0}
+{"type":"set","id":3,"param":"active","value":0,"fx":1}
 {"type":"note","id":3,"note":60,"vel":100,"on":true}
+{"type":"schema"}
 ```
+
+`"fx":N` targets the generator's `fxN`, like `set gen:fxN:param`; `"active"` turns an effect on or off. `{"type":"schema"}` gets back every generator's and effect's params. Sbsh answers it straight away, without involving the audio thread.
 
 ---
 

@@ -283,3 +283,29 @@ void ModDelay::SetParam(std::string name, double val) {
     printf("Unknown parameter '%s' for ModDelay\n", name.c_str());
   }
 }
+
+// ── UI ────────────────────────────────────────────────────────────────────
+// Every control a UI shows for this effect (see ui_schema.h).
+SBAudio::UiTable<ModDelay> ModDelay::UiParams() {
+#define P(...) SB_UI_PARAM(ModDelay, __VA_ARGS__)
+#define T(...) SB_UI_TRIGGER(ModDelay, __VA_ARGS__)
+  static constexpr SBAudio::UiDef<ModDelay> kTable[] = {
+      P("type", "main", "type", kChoice, 0, 2, "flanger|chorus|vibrato",
+        static_cast<int>(s.m_mod_type_)),
+      P("rate", "main", "rate Hz", kLog, 0.02, 5, nullptr, s.m_mod_freq_),
+      P("depth", "main", "depth %", kSlider, 0, 100, nullptr,
+        s.m_mod_depth_pct_),
+      P("fb", "main", "feedback %", kSlider, -100, 100, nullptr,
+        s.m_feedback_percent_),
+      P("offset", "main", "chorus offset ms", kSlider, 0, 30, nullptr,
+        s.m_chorus_offset_),
+      P("mix", "main", "wet %", kSlider, 0, 100, nullptr, s.m_wet_mix_),
+      P("lfo", "main", "lfo wave", kChoice, 0, 1, "tri|sine", s.m_lfo_type_)};
+#undef P
+#undef T
+  return kTable;
+}
+
+void ModDelay::CaptureUi(SBAudio::UiState::Fx& out) const {
+  SBAudio::CaptureUiParams(*this, UiParams(), out);
+}
